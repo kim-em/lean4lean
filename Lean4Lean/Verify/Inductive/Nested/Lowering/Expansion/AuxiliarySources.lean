@@ -148,7 +148,7 @@ theorem LoweredOccurrenceSpine.cachedSourceApplicationEqv
   have hcurrentAbstract : currentClosed =
       currentSource.abstractList Hselection.fvars := by
     simp only [currentClosed, Hselection.expressions]
-    exact Expr.abstract_eq_of_closed _ _ hselectionNodup hprefix
+    exact Expr.abstract_eq_of_closed hselectionNodup hprefix
   rw [← hcurrentAbstract]
   exact hclosedEqv
 

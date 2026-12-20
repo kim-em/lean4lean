@@ -741,7 +741,7 @@ theorem AuxiliaryFamilySource.auxiliaryContainerApp
   · have habs : H.generated.data.nested.abstract result.params =
         H.generated.data.nested.abstractList fvars :=
       (congrArg H.generated.data.nested.abstract hfvars).trans
-        (Expr.abstract_eq_of_closed _ fvars hnodup hclosed)
+        (Expr.abstract_eq_of_closed (xs := fvars) hnodup hclosed)
     rw [habs, ← hsel, H.generated.cachedClosureAlpha sel (hsel ▸ hnodup),
       Expr.mkAppRange_from_zero _ _ _ H.generated.argsArity,
       Expr.abstractList_mkAppList, Expr.abstractList_const, hsrcName]
@@ -781,7 +781,7 @@ theorem AuxiliaryFamilySource.auxiliaryContainerAppAt
   · have habs : H.generated.data.nested.abstract result.params =
         H.generated.data.nested.abstractList fvars :=
       (congrArg H.generated.data.nested.abstract hfvars).trans
-        (Expr.abstract_eq_of_closed _ fvars hnodup hclosed)
+        (Expr.abstract_eq_of_closed (xs := fvars) hnodup hclosed)
     rw [habs, ← hsel, H.generated.cachedClosureAlpha sel (hsel ▸ hnodup),
       Expr.mkAppRange_from_zero _ _ _ H.generated.argsArity,
       Expr.abstractList_mkAppList, Expr.abstractList_const, hsrcName]

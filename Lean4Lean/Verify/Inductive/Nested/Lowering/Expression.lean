@@ -433,7 +433,7 @@ theorem AuxiliaryFamilySpecialization.cachedClosureAlphaExact
     sourceApp.abstract H.As =
         sourceApp.abstract (H.selection.fvars.map Expr.fvar).toArray :=
       congrArg sourceApp.abstract H.selection.expressions
-    _ = _ := Expr.abstract_eq_of_closed _ _ H.selectionNodup hsource
+    _ = _ := Expr.abstract_eq_of_closed H.selectionNodup hsource
 
 private theorem nestedAuxFold_find_of_not_mem
     (entries : List (Expr × Name))

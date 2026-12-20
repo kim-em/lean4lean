@@ -911,7 +911,7 @@ theorem NestedRestorationOpening.abstractBody_eq_suffix
     Hopen.body.abstractList Hopen.selection.fvars =
         Hopen.body.abstract
           (Hopen.selection.fvars.map Expr.fvar).toArray :=
-      (Expr.abstract_eq_of_closed _ _ Hopen.selectionNodup hbodyClosed).symm
+      (Expr.abstract_eq_of_closed Hopen.selectionNodup hbodyClosed).symm
     _ = Hopen.body.abstract Hopen.params :=
       congrArg Hopen.body.abstract Hopen.selection.expressions.symm
     _ = suffix := by simpa [hbody] using Hcancel
