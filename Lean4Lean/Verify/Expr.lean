@@ -1258,6 +1258,21 @@ theorem instantiate_eq_of_closed {e : Expr} {subst : Array Expr}
     e.instantiate subst = e.instantiateList subst.toList :=
   (instantiateN_eq ..).trans <| instantiateN_eq_instantiateList (by simpa using h) e 0
 
+theorem instantiate_eq_of_fvars {e : Expr} {subst : Array Expr}
+    (h : ∀ a ∈ subst, ∃ v, a = .fvar v) :
+    e.instantiate subst = e.instantiateList subst.toList :=
+  instantiate_eq_of_closed fun a ha => by
+    obtain ⟨v, rfl⟩ := h a ha; rfl
+
+theorem instantiate_eq_of_fvarList (e : Expr) (vs : List FVarId) :
+    e.instantiate (vs.map Expr.fvar).toArray = e.instantiateList (vs.map Expr.fvar) := by
+  rw [instantiate_eq_of_fvars (by simp)]
+
+theorem instantiate_eq_of_fvarListRev (e : Expr) (vs : List FVarId) :
+    e.instantiate (vs.map Expr.fvar).toArray.reverse =
+      e.instantiateList (vs.map Expr.fvar).toArray.reverse.toList :=
+  instantiate_eq_of_fvars (by simp)
+
 theorem instantiateRev_eq_instantiateList {subst : Array Expr}
     (h : ∀ a ∈ subst, a.looseBVarRange' = 0) :
     instantiateRev e subst = instantiateList e subst.toList.reverse := by
@@ -1397,7 +1412,7 @@ theorem abstractN_fvar {v : FVarId} :
       match lastRevIdx? v xs with
       | some r => .bvar (d + r)
       | none => .fvar v := by
-  simp only [abstractN, idxOf?_reverse_eq_lastRevIdx?]
+  cases h : lastRevIdx? v xs <;> simp [abstractN, idxOf?_reverse_eq_lastRevIdx?, h]
 
 theorem lastRevIdx?_eq_none_of_not_mem {v : FVarId} : ∀ {xs : List FVarId}, v ∉ xs →
     lastRevIdx? v xs = none
@@ -1763,6 +1778,23 @@ theorem instantiate1_eqv {e₁ e₂ : Expr} :
 theorem instantiateList_eqv {e₁ e₂ : Expr} (h : e₁ == e₂) :
     e₁.instantiateList as k == e₂.instantiateList as k := by
   induction as generalizing e₁ e₂ <;> simp [instantiate1_eqv, *]
+
+theorem instantiateN_eqv {e₁ e₂ : Expr} :
+    e₁ == e₂ → e₁.instantiateN as k == e₂.instantiateN as k := by
+  simp [(· == ·)]; induction e₁ generalizing e₂ k
+  all_goals
+    cases e₂ <;> try change false = _ → _; rintro ⟨⟩
+    simp [instantiateN, eqv']
+  all_goals intros; subst_vars; try simp [*]
+  split <;> [skip; split] <;> simpa [(· == ·)] using eqv_refl _
+
+theorem getAppFn_instantiateN_of_const {e : Expr} {subst : List Expr}
+    {k : Nat} {n : Name} {ls : List Level} (H : e.getAppFn = .const n ls) :
+    (e.instantiateN subst k).getAppFn = .const n ls := by
+  induction e generalizing k with
+  | app f a ih => simp only [getAppFn, instantiateN] at H ⊢; exact ih H
+  | const => simpa [instantiateN] using H
+  | _ => simp [getAppFn] at H
 
 theorem abstractN_eqv {e₁ e₂ : Expr} :
     e₁ == e₂ → e₁.abstractN xs k == e₂.abstractN xs k := by

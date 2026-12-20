@@ -679,7 +679,7 @@ theorem ParamOpening.forallResidual
   have hAs' : outAs = (fvars.map Expr.fvar).toArray := by
     apply Array.toList_inj.mp
     simpa using hAs
-  rw [htail, Expr.instantiateRev_eq, Expr.instantiate_eq, hAs']
+  rw [htail, hAs', Expr.instantiateRev_eq, Expr.instantiate_eq_of_fvarListRev]
   simp [Expr.instantiateList_reverse]
 
 /-- If the residual refers only to the unopened suffix, opening an outer
@@ -899,7 +899,8 @@ theorem NestedRestorationOpening.abstractBody_eq_suffix
   have Hcancel := Haway.abstract_instantiateRev_fvarArray Hopen.params
     Hopen.selection.fvars Hopen.selection.expressions Hopen.selectionNodup hlb
   have hbodyClosed : Hopen.body.looseBVarRange' = 0 := by
-    rw [hbody, Expr.instantiateRev_eq, Expr.instantiate_eq, Hopen.selection.expressions]
+    rw [hbody, Hopen.selection.expressions, Expr.instantiateRev_eq,
+      Expr.instantiate_eq_of_fvarListRev]
     have hinst : (Expr.instantiateList suffix
         ((Hopen.selection.fvars.map Expr.fvar).toArray.reverse.toList) 0).looseBVarRange'
         ≤ 0 + 0 :=

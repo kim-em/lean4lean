@@ -936,8 +936,8 @@ theorem AuxiliaryFamilySpec.nested_getAppFn
       auxName sourceInfo data)
     (sel : CDeclArray lctx As) (harity : nparams ≤ args.size) :
     data.nested.getAppFn = .const sourceName levels := by
-  rw [H.nested, sel.expressions, Expr.instantiateRev_eq, Expr.instantiate_eq]
-  apply Expr.getAppFn_instantiateList_of_const
+  rw [H.nested, sel.expressions, Expr.instantiateRev_eq, Expr.instantiateN_eq]
+  apply Expr.getAppFn_instantiateN_of_const
   have h := Expr.abstractN_eq (mkAppRange (.const sourceName levels) 0 nparams args) sel.fvars
   simp only [List.toArray] at h ⊢
   rw [h]

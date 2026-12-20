@@ -175,13 +175,13 @@ theorem mkBindingList1N_abstract {xs : List FVarId}
     (mkBindingList1N isLambda lctx xs x b).abstractN [a] xs.length =
     mkBindingList1N isLambda lctx (a :: xs) x (b.abstractN [a] (xs.length + 1)) := by
   simp [mkBindingList1N, hx]; cases decl with simp
-  | cdecl _ _ _ ty => split <;> simp [Expr.abstractN, Expr.abstractN_cons ha]
+  | cdecl _ _ _ ty => split <;> simp [Expr.abstractN, Expr.abstractN_cons (xs := xs)]
   | ldecl =>
     rw [Expr.abstractN_hasLooseBVar_zero]
     split
-    · simp [Expr.abstractN, Expr.abstractN_cons ha]
+    · simp [Expr.abstractN, Expr.abstractN_cons (xs := xs)]
     · rename_i h; simp at h
-      rw [Expr.abstractN_lower _ _ _ h]
+      rw [Expr.abstractN_lower h]
 
 theorem mkBindingListN_core_cons {xs : List FVarId} {b : Expr}
     (hx : ∀ x ∈ xs, ∃ decl, lctx.find? x = some decl) (nd : (a :: xs).Nodup) :
@@ -207,7 +207,7 @@ theorem mkBindingListN_cons
     mkBindingListN isLambda lctx (a :: xs) b =
     mkBindingList1N isLambda lctx [] a ((mkBindingListN isLambda lctx xs b).abstractN [a]) := by
   simp only [mkBindingListN]
-  rw [Expr.abstractN_cons (by simpa using (List.nodup_cons.1 nd).1), Nat.zero_add,
+  rw [Expr.abstractN_cons, Nat.zero_add,
     mkBindingListN_core_cons hx nd]
 
 theorem mkBindingListN_eq_fold
@@ -267,20 +267,39 @@ theorem mkBindingList1N_eq_mkBindingList1 (hx : lctx.find? x = some d)
 
 /-- The exact and the sequential binding models agree when the body and the selected
 declarations are locally closed and the variables are duplicate-free. -/
+theorem mkBindingList1N_eq_mkBindingList1' :
+    mkBindingList1N isLambda lctx xs x b = mkBindingList1 isLambda lctx xs x b := rfl
+
+/-- On a closed body with closed declarations, the fold of `mkBindingList1` over the exact
+abstraction is the fold over the sequential one, and the result is closed. -/
+theorem foldr_mkBindingList1_abstractN (hex : ∀ x ∈ xs, ∃ d, lctx.find? x = some d)
+    (hb : Closed b) (hdecl : DeclsClosed lctx xs) :
+    xs.foldr (fun a e => mkBindingList1 isLambda lctx [] a (e.abstractN [a])) b =
+      xs.foldr (fun a e => mkBindingList1 isLambda lctx [] a (e.abstract1 a)) b ∧
+      Closed (xs.foldr (fun a e => mkBindingList1 isLambda lctx [] a (e.abstract1 a)) b) := by
+  induction xs with
+  | nil => exact ⟨rfl, hb⟩
+  | cons a xs ih =>
+    have hex' : ∀ x ∈ xs, ∃ d, lctx.find? x = some d := fun x hx => hex x (List.mem_cons_of_mem a hx)
+    obtain ⟨heq, hcl⟩ := ih hex' hdecl.tail
+    obtain ⟨d, hd⟩ := hex a (List.mem_cons_self ..)
+    simp only [List.foldr_cons]
+    rw [heq]
+    exact mkBindingList1N_eq_mkBindingList1 (isLambda := isLambda) hd
+      (hdecl a (List.mem_cons_self ..) d hd) hcl
+
+/-- The exact and the sequential binding models agree when the body and the selected
+declarations are locally closed and the variables are duplicate-free. -/
 theorem mkBindingListN_eq_mkBindingList (hex : ∀ x ∈ xs, ∃ d, lctx.find? x = some d)
     (nd : xs.Nodup) (hb : Closed b) (hdecl : DeclsClosed lctx xs) :
     mkBindingListN isLambda lctx xs b = mkBindingList isLambda lctx xs b ∧
       Closed (mkBindingList isLambda lctx xs b) := by
   rw [mkBindingListN_eq_fold hex nd, mkBindingList_eq_fold hex nd]
-  induction xs with
-  | nil => exact ⟨rfl, hb⟩
-  | cons a xs ih =>
-    have hex' : ∀ x ∈ xs, ∃ d, lctx.find? x = some d := fun x hx => hex x (List.mem_cons_of_mem a hx)
-    obtain ⟨heq, hcl⟩ := ih hex' (List.nodup_cons.1 nd).2 hdecl.tail
-    obtain ⟨d, hd⟩ := hex a (List.mem_cons_self ..)
-    simp only [List.foldr_cons]
-    rw [heq]
-    exact mkBindingList1N_eq_mkBindingList1 hd (hdecl a (List.mem_cons_self ..) d hd) hcl
+  refine ⟨by simp only [mkBindingList1N_eq_mkBindingList1'], ?_⟩
+  first
+  | exact (foldr_mkBindingList1_abstractN hex hb hdecl).2
+  | rw [(foldr_mkBindingList1_abstractN hex hb hdecl).1]
+    exact (foldr_mkBindingList1_abstractN hex hb hdecl).2
 
 /-- `mkBinding` agrees with the sequential `mkBindingList` under the hypotheses that make the
 sequential model correct: every variable is declared, the variables are duplicate-free, and the
@@ -459,6 +478,7 @@ theorem mkForall_eq_fold {lctx : LocalContext} (xs : List FVarId) (b : Expr)
     lctx.mkForall ⟨xs.map .fvar⟩ b =
       xs.foldr (fun a e => mkBindingList1 false lctx [] a (e.abstract1 a)) b := by
   rw [mkForall, mkBinding_eq' hx nd hb hdecl, mkBindingList_eq_fold hx nd]
+  exact (foldr_mkBindingList1_abstractN hx hb hdecl).1
 
 end Lean.LocalContext
 

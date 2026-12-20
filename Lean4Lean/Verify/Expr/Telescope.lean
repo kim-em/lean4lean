@@ -39,25 +39,25 @@ theorem Expr.abstractN_append (ys zs : List FVarId) : ∀ (e : Expr) (d : Nat),
     e.abstractN (ys ++ zs) d = (e.abstractN zs d).abstractN ys (d + zs.length)
   | .bvar _, _ => rfl
   | .fvar v, d => by
-    simp only [Expr.abstractN, Expr.lastRevIdx?_append]
+    simp only [Expr.abstractN, Expr.idxOf?_reverse_eq_lastRevIdx?, Expr.lastRevIdx?_append]
     cases hz : Expr.lastRevIdx? v zs with
     | some r => simp [Expr.abstractN]
     | none =>
       cases hy : Expr.lastRevIdx? v ys with
-      | some r => simp [Expr.abstractN, hy, Nat.add_comm, Nat.add_left_comm]
-      | none => simp [Expr.abstractN, hy]
-  | .mdata _ e, d => by simp [Expr.abstractN, Expr.abstractN_append ys zs e d]
-  | .proj _ _ e, d => by simp [Expr.abstractN, Expr.abstractN_append ys zs e d]
+      | some r => simp [Expr.abstractN, Expr.idxOf?_reverse_eq_lastRevIdx?, hy, Nat.add_comm, Nat.add_left_comm]
+      | none => simp [Expr.abstractN, Expr.idxOf?_reverse_eq_lastRevIdx?, hy]
+  | .mdata _ e, d => by simp [Expr.abstractN, Expr.idxOf?_reverse_eq_lastRevIdx?, Expr.abstractN_append ys zs e d]
+  | .proj _ _ e, d => by simp [Expr.abstractN, Expr.idxOf?_reverse_eq_lastRevIdx?, Expr.abstractN_append ys zs e d]
   | .app f a, d => by
-    simp [Expr.abstractN, Expr.abstractN_append ys zs f d, Expr.abstractN_append ys zs a d]
+    simp [Expr.abstractN, Expr.idxOf?_reverse_eq_lastRevIdx?, Expr.abstractN_append ys zs f d, Expr.abstractN_append ys zs a d]
   | .lam _ t b _, d => by
-    simp [Expr.abstractN, Expr.abstractN_append ys zs t d, Expr.abstractN_append ys zs b (d+1),
+    simp [Expr.abstractN, Expr.idxOf?_reverse_eq_lastRevIdx?, Expr.abstractN_append ys zs t d, Expr.abstractN_append ys zs b (d+1),
       Nat.add_right_comm]
   | .forallE _ t b _, d => by
-    simp [Expr.abstractN, Expr.abstractN_append ys zs t d, Expr.abstractN_append ys zs b (d+1),
+    simp [Expr.abstractN, Expr.idxOf?_reverse_eq_lastRevIdx?, Expr.abstractN_append ys zs t d, Expr.abstractN_append ys zs b (d+1),
       Nat.add_right_comm]
   | .letE _ t v b _, d => by
-    simp [Expr.abstractN, Expr.abstractN_append ys zs t d, Expr.abstractN_append ys zs v d,
+    simp [Expr.abstractN, Expr.idxOf?_reverse_eq_lastRevIdx?, Expr.abstractN_append ys zs t d, Expr.abstractN_append ys zs v d,
       Expr.abstractN_append ys zs b (d+1), Nat.add_right_comm]
   | .const .., _ | .sort _, _ | .mvar _, _ | .lit _, _ => rfl
 

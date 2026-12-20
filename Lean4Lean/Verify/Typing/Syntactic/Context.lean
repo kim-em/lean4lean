@@ -178,6 +178,12 @@ theorem FVarsIn.instantiateList (h1 : FVarsIn P e) (h2 : ∀ a ∈ as, FVarsIn P
     FVarsIn P (Expr.instantiateList e as k) := by
   induction as generalizing e <;> simp_all [Expr.instantiateList, FVarsIn.instantiate1_go]
 
+theorem FVarsIn.instantiateN (h1 : FVarsIn P e) (h2 : ∀ a ∈ as, FVarsIn P a) (k := 0) :
+    FVarsIn P (Expr.instantiateN as e k) := by
+  induction e generalizing k <;> simp_all [FVarsIn, Expr.instantiateN]
+  (repeat' split) <;> simp_all [FVarsIn]
+  exact FVarsIn.liftLooseBVars (h2 _ (List.mem_of_getElem? ‹_›))
+
 /-- Simultaneous abstraction cancels simultaneous instantiation by a
 duplicate-free list of fresh variables.  This is stated for the transparent
 list models of Lean's opaque `Expr.instantiateRev` and `Expr.abstract`
@@ -218,7 +224,7 @@ theorem FVarsIn.abstract_instantiateRev_fvarArray
     (hnodup : vars.Nodup) (hlb : e.looseBVarRange' ≤ vars.length) :
     (e.instantiateRev xs).abstract xs = e := by
   subst xs
-  rw [Expr.instantiateRev_eq, Expr.instantiate_eq, Expr.abstractN_eq]
+  rw [Expr.instantiateRev_eq, Expr.instantiate_eq_of_fvars (by simp), Expr.abstractN_eq]
   have hclosed : (e.instantiateList ((vars.map Expr.fvar).toArray.reverse.toList)).looseBVarRange'
       ≤ 0 := by
     have hinst : (Expr.instantiateList e ((vars.map Expr.fvar).toArray.reverse.toList) 0).looseBVarRange'

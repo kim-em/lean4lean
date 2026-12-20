@@ -237,6 +237,16 @@ theorem Expr.instantiateList_mkAppList (as : List Expr) (k : Nat) :
     simp only [Expr.mkAppList, List.map_cons]
     rw [Expr.instantiateList_mkAppList as k l, Expr.instantiateList_app]
 
+theorem Expr.instantiateN_mkAppList (as : List Expr) (k : Nat) :
+    ∀ (l : List Expr) (f : Expr),
+      (Expr.mkAppList f l).instantiateN as k =
+        Expr.mkAppList (f.instantiateN as k) (l.map (·.instantiateN as k))
+  | [], _ => rfl
+  | a :: l, f => by
+    simp only [Expr.mkAppList, List.map_cons]
+    rw [Expr.instantiateN_mkAppList as k l]
+    rfl
+
 theorem Expr.instantiateList_const (as : List Expr) (k : Nat) (c : Name) (ls : List Level) :
     (Expr.const c ls).instantiateList as k = .const c ls := by
   induction as with
@@ -254,15 +264,15 @@ theorem Expr.closure_mkAppRange_const (c : Name) (ls : List Level) (n : Nat)
     Expr.mkAppRange_eq (l₁ := []) (l₃ := args.toList.drop n) (by simp) rfl
       (by simp; omega)
   refine ⟨((args.toList.take n).map fun a =>
-      ((a.abstractN fvs 0).instantiateList ps.reverse.toList 0)).toArray, by simp; omega, ?_⟩
+      ((a.abstractN fvs 0).instantiateN ps.reverse.toList 0)).toArray, by simp; omega, ?_⟩
   rw [hrange, Expr.mkAppN_eq_mkAppList]
   have habs : (Expr.mkAppList (.const c ls) (args.toList.take n)).abstract
       (fvs.map Expr.fvar).toArray =
       (Expr.mkAppList (.const c ls) (args.toList.take n)).abstractN fvs := by
     rw [← Expr.abstractN_eq]
-  rw [habs, Expr.instantiateRev_eq, Expr.instantiate_eq, Expr.abstractN_mkAppList,
-    Expr.instantiateList_mkAppList]
-  simp [Expr.abstractN, Expr.instantiateList_const, List.map_map, Function.comp_def]
+  rw [habs, Expr.instantiateRev_eq, Expr.instantiateN_eq, Expr.abstractN_mkAppList,
+    Expr.instantiateN_mkAppList]
+  simp [Expr.abstractN, Expr.instantiateN, List.map_map, Function.comp_def]
 
 theorem AuxiliaryConstructorSpecs.mem_name
     (H : AuxiliaryConstructorSpecs env lctx As levels nparams args sourceFamily auxFamily

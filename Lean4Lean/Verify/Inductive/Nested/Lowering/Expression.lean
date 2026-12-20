@@ -1088,9 +1088,9 @@ theorem NodeReplacementHasResolvedMapping.reopens
       ((nested.abstract finalResult.params).instantiateRev restoreAs) ==
         (((base.instantiateRev params).abstract params).instantiateRev
           restoreAs) := by
-    rw [hresultParams, Expr.instantiateRev_eq, Expr.instantiate_eq,
-      Expr.instantiateRev_eq, Expr.instantiate_eq]
-    exact Expr.instantiateList_eqv habstract
+    rw [hresultParams, Expr.instantiateRev_eq, Expr.instantiateN_eq,
+      Expr.instantiateRev_eq, Expr.instantiateN_eq]
+    exact Expr.instantiateN_eqv habstract
   refine ⟨value, targetName, levels, auxName, auxLevels, nested, Hcandidate,
     hhead, hlowered, hlookup, ?_⟩
   have hfree : FVarsIn (fun fv => fv ∉ fvars) base :=

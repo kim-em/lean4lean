@@ -1180,7 +1180,7 @@ theorem RecursorConstruction.hypothesisResidualSource
       .bvar (j + O.args.size + (S.fields.size - 1 - pos)) := by
     rw [Expr.abstractN_fvar_of_not_mem hfNotArgs, hfvarKeep _ _ hfNotHyps, hffv,
       Expr.abstractList_fvar_getElem S.fields_nodup pos hpos, hnf,
-      Expr.abstractList_bvar_lt _ (by omega)]
+      Expr.abstractList_bvar_lt (by omega)]
   have hargsAbs : (O.args.toList.map fun e =>
       (((e.abstractN O.arguments_bound.fvars).abstractList (S.hypotheses_bound.fvars.take j)
         O.args.size).abstractList S.fields_bound.fvars (j + O.args.size)).abstractList ys
@@ -1195,8 +1195,8 @@ theorem RecursorConstruction.hypothesisResidualSource
       have hi : i < O.arguments_bound.fvars.length := by simpa using hleft
       simp only [List.getElem_map, List.getElem_ofFn]
       rw [Expr.abstractN_fvar_getElem O.arguments_bound.nodup i hi, hna, Nat.zero_add,
-        Expr.abstractList_bvar_lt _ (by omega), Expr.abstractList_bvar_lt _ (by omega),
-        Expr.abstractList_bvar_lt _ (by omega)]
+        Expr.abstractList_bvar_lt (by omega), Expr.abstractList_bvar_lt (by omega),
+        Expr.abstractList_bvar_lt (by omega)]
   simp only [hfieldEq, Expr.abstractN_app, Expr.abstractN_mkAppN]
   simp only [Expr.abstractList_app, Expr.abstractList_mkAppN]
   rw [hmotiveAbs, hfieldAbs]

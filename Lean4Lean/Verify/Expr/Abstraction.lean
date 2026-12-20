@@ -228,7 +228,7 @@ theorem Expr.abstractN_mkAppN :
 
 theorem Expr.abstractN_fvar_of_not_mem (hmem : fv ∉ fvs) :
     (Expr.fvar fv).abstractN fvs k = .fvar fv := by
-  simp [Expr.abstractN, Expr.lastRevIdx?_eq_none_of_not_mem hmem]
+  simp [Expr.abstractN, Expr.idxOf?_reverse_eq_lastRevIdx?, Expr.lastRevIdx?_eq_none_of_not_mem hmem]
 
 theorem Expr.abstractList_mkAppN :
     (mkAppN fn args).abstractList fvs k =
@@ -286,8 +286,8 @@ theorem Expr.abstractList_add_eq_liftLooseBVars
   induction e generalizing depth extra with
   | bvar i =>
     simp only [Closed] at Hclosed
-    rw [Expr.abstractList_bvar_lt fvars (by omega),
-      Expr.abstractList_bvar_lt fvars Hclosed]
+    rw [Expr.abstractList_bvar_lt (xs := fvars) (by omega),
+      Expr.abstractList_bvar_lt (xs := fvars) Hclosed]
     simp [Expr.liftLooseBVars', Hclosed]
   | fvar fv =>
     by_cases hmem : fv ∈ fvars
@@ -350,15 +350,15 @@ theorem Expr.liftLooseBVars'_abstractList_add
     by_cases hstart : i < start
     · rw [show (Expr.bvar i).liftLooseBVars' start amount = .bvar i by
           simp [Expr.liftLooseBVars', hstart],
-        Expr.abstractList_bvar_lt fvars (by omega),
-        Expr.abstractList_bvar_lt fvars (by omega)]
+        Expr.abstractList_bvar_lt (xs := fvars) (by omega),
+        Expr.abstractList_bvar_lt (xs := fvars) (by omega)]
       simp [Expr.liftLooseBVars', hstart]
     · by_cases hcut : i < cutoff
       · rw [show (Expr.bvar i).liftLooseBVars' start amount =
               .bvar (i + amount) by
             simp [Expr.liftLooseBVars', hstart],
-          Expr.abstractList_bvar_lt fvars (by omega),
-          Expr.abstractList_bvar_lt fvars hcut]
+          Expr.abstractList_bvar_lt (xs := fvars) (by omega),
+          Expr.abstractList_bvar_lt (xs := fvars) hcut]
         simp [Expr.liftLooseBVars', hstart]
       · obtain ⟨n, rfl⟩ : ∃ n, i = cutoff + n :=
           ⟨i - cutoff, by omega⟩
@@ -551,7 +551,7 @@ theorem Expr.reopenFVarsAt_bvar
     Expr.reopenFVarsAt (.bvar i) fvars restoreFvars k = .bvar i := by
   unfold Expr.reopenFVarsAt
   by_cases hi : i < k
-  · rw [Expr.abstractList_bvar_lt fvars hi]
+  · rw [Expr.abstractList_bvar_lt (xs := fvars) hi]
     exact Expr.instantiateRevList_bvar_fvars_lt restoreFvars i k hi
   · obtain ⟨n, rfl⟩ : ∃ n, i = k + n := by
       exact ⟨i - k, by omega⟩
@@ -771,8 +771,8 @@ theorem Expr.reopenParams_eq_reopenFVarsAt
   subst params
   subst restoreAs
   simp only [Expr.reopenParams, Expr.reopenFVarsAt,
-    Expr.abstract_eq_of_closed e fvars hnd hlb,
-    Expr.instantiateRev_eq, Expr.instantiate_eq, Array.toList_reverse,
+    Expr.abstract_eq_of_closed (e := e) hnd hlb,
+    Expr.instantiateRev_eq, Expr.instantiate_eq_of_fvarListRev, Array.toList_reverse,
     Expr.instantiateList_reverse]
 
 /-- Reopening at the depth of a syntax traversal agrees with the operational
@@ -1041,27 +1041,27 @@ theorem Expr.abstractN_looseBVarRange_le
     : (e.abstractN fvs k).looseBVarRange' ≤
         max k e.looseBVarRange' + fvs.length := by
   induction e generalizing k with
-  | bvar i => simp [Expr.abstractN, Expr.looseBVarRange']; omega
+  | bvar i => simp [Expr.abstractN, Expr.idxOf?_reverse_eq_lastRevIdx?, Expr.looseBVarRange']; omega
   | fvar v =>
     simp only [Expr.abstractN]
     split
     · rename_i r hr
-      have := Expr.lastRevIdx?_lt_length hr
+      have := Expr.lastRevIdx?_lt_length ((Expr.idxOf?_reverse_eq_lastRevIdx? ..).symm.trans hr)
       simp [Expr.looseBVarRange']; omega
     · simp [Expr.looseBVarRange']
   | mdata _ e ih | proj _ _ e ih => simpa [Expr.abstractN, Expr.looseBVarRange'] using ih
   | app f a ihf iha =>
-    simp only [Expr.abstractN, Expr.looseBVarRange', Nat.max_le]
+    simp only [Expr.abstractN, Expr.idxOf?_reverse_eq_lastRevIdx?, Expr.looseBVarRange', Nat.max_le]
     constructor <;> [have := @ihf k; have := @iha k] <;> omega
   | lam _ t b _ iht ihb | forallE _ t b _ iht ihb =>
-    simp only [Expr.abstractN, Expr.looseBVarRange', Nat.max_le]
+    simp only [Expr.abstractN, Expr.idxOf?_reverse_eq_lastRevIdx?, Expr.looseBVarRange', Nat.max_le]
     have h1 := @iht k; have h2 := @ihb (k + 1)
     constructor <;> omega
   | letE _ t v b _ iht ihv ihb =>
-    simp only [Expr.abstractN, Expr.looseBVarRange', Nat.max_le]
+    simp only [Expr.abstractN, Expr.idxOf?_reverse_eq_lastRevIdx?, Expr.looseBVarRange', Nat.max_le]
     have h1 := @iht k; have h2 := @ihv k; have h3 := @ihb (k + 1)
     refine ⟨⟨?_, ?_⟩, ?_⟩ <;> omega
-  | const _ _ | sort _ | mvar _ | lit _ => simp [Expr.abstractN, Expr.looseBVarRange']
+  | const _ _ | sort _ | mvar _ | lit _ => simp [Expr.abstractN, Expr.idxOf?_reverse_eq_lastRevIdx?, Expr.looseBVarRange']
 
 /-- Application spines preserve a common loose-variable bound. -/
 theorem Expr.mkAppN_looseBVarRange_le
@@ -1357,7 +1357,7 @@ theorem Expr.abstractList_bvar_spine (n below : Nat) (fvs : List FVarId) (k : Na
   · intro i hleft hright
     have hi : i < n := by simpa using hright
     simp only [List.getElem_map, List.getElem_ofFn]
-    exact Expr.abstractList_bvar_lt fvs (by omega)
+    exact Expr.abstractList_bvar_lt (xs := fvs) (by omega)
 
 theorem Expr.abstractList_mkAppList_depth (head : Expr) (args : List Expr)
     (fvars : List FVarId) (depth : Nat) :

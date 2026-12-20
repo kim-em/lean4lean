@@ -302,10 +302,13 @@ theorem AuxiliaryFamilyContainer.AuxiliaryConstructorTranslation.sourceResidual
       B.sourceTail.instantiateRevRange 0 H.nestedNParams H.args =
         B.sourceTail.instantiateRevList rawArgs := by
     rw [Expr.instantiateRevRange_eq, Expr.instantiateRev_eq,
-      Expr.instantiate_eq, Array.toList_reverse,
+      Expr.instantiate_eq_of_closed, Array.toList_reverse,
       Expr.instantiateList_reverse]
-    congr 1
-    simp [rawArgs, Array.toList_extract, List.extract_eq_take_drop]
+    · congr 1
+      simp [rawArgs, Array.toList_extract, List.extract_eq_take_drop]
+    · intro a ha
+      refine (HrawClosed a ?_).looseBVarRange_zero
+      simpa [rawArgs, Array.toList_extract, List.extract_eq_take_drop] using ha
   rw [Hrange, ← Hspecialize,
     Expr.abstractList_instantiateForallBody, HtailAbstract]
 /-- The reopened constructor residual has no loose bound variables. -/
@@ -360,10 +363,13 @@ theorem AuxiliaryFamilyContainer.AuxiliaryConstructorTranslation.sourceResidualC
       B.sourceTail.instantiateRevRange 0 H.nestedNParams H.args =
         B.sourceTail.instantiateRevList rawArgs := by
     rw [Expr.instantiateRevRange_eq, Expr.instantiateRev_eq,
-      Expr.instantiate_eq, Array.toList_reverse,
+      Expr.instantiate_eq_of_closed, Array.toList_reverse,
       Expr.instantiateList_reverse]
-    congr 1
-    simp [rawArgs, Array.toList_extract, List.extract_eq_take_drop]
+    · congr 1
+      simp [rawArgs, Array.toList_extract, List.extract_eq_take_drop]
+    · intro a ha
+      refine (HrawClosed a ?_).looseBVarRange_zero
+      simpa [rawArgs, Array.toList_extract, List.extract_eq_take_drop] using ha
   rw [Hrange]
   apply Closed.instantiateRevList (Nat.le_refl 0) _ HrawClosed
   rw [Nat.zero_add, hrawLength]
@@ -437,10 +443,13 @@ theorem AuxiliaryFamilyContainer.familySourceResidual
       sourceTail.instantiateRevRange 0 H.nestedNParams H.args =
         sourceTail.instantiateRevList rawArgs := by
     rw [Expr.instantiateRevRange_eq, Expr.instantiateRev_eq,
-      Expr.instantiate_eq, Array.toList_reverse,
+      Expr.instantiate_eq_of_closed, Array.toList_reverse,
       Expr.instantiateList_reverse]
-    congr 1
-    simp [rawArgs, Array.toList_extract, List.extract_eq_take_drop]
+    · congr 1
+      simp [rawArgs, Array.toList_extract, List.extract_eq_take_drop]
+    · intro a ha
+      refine (HrawClosed a ?_).looseBVarRange_zero
+      simpa [rawArgs, Array.toList_extract, List.extract_eq_take_drop] using ha
   rw [Hrange, ← Hspecialize,
     Expr.abstractList_instantiateForallBody, HtailAbstract]
 /-- The reopened family residual has no loose bound variables. -/
@@ -497,10 +506,13 @@ theorem AuxiliaryFamilyContainer.familySourceResidualClosed
       sourceTail.instantiateRevRange 0 H.nestedNParams H.args =
         sourceTail.instantiateRevList rawArgs := by
     rw [Expr.instantiateRevRange_eq, Expr.instantiateRev_eq,
-      Expr.instantiate_eq, Array.toList_reverse,
+      Expr.instantiate_eq_of_closed, Array.toList_reverse,
       Expr.instantiateList_reverse]
-    congr 1
-    simp [rawArgs, Array.toList_extract, List.extract_eq_take_drop]
+    · congr 1
+      simp [rawArgs, Array.toList_extract, List.extract_eq_take_drop]
+    · intro a ha
+      refine (HrawClosed a ?_).looseBVarRange_zero
+      simpa [rawArgs, Array.toList_extract, List.extract_eq_take_drop] using ha
   rw [Hrange]
   apply Closed.instantiateRevList (Nat.le_refl 0) _ HrawClosed
   rw [Nat.zero_add, hrawLength]
@@ -547,10 +559,13 @@ theorem AuxiliaryFamilySpecialization.residualClosed
       sourceTail.instantiateRevRange 0 H.nestedNParams H.args =
         sourceTail.instantiateRevList rawArgs := by
     rw [Expr.instantiateRevRange_eq, Expr.instantiateRev_eq,
-      Expr.instantiate_eq, Array.toList_reverse,
+      Expr.instantiate_eq_of_closed, Array.toList_reverse,
       Expr.instantiateList_reverse]
-    congr 1
-    simp [rawArgs, Array.toList_extract, List.extract_eq_take_drop]
+    · congr 1
+      simp [rawArgs, Array.toList_extract, List.extract_eq_take_drop]
+    · intro a ha
+      refine (HrawClosed a ?_).looseBVarRange_zero
+      simpa [rawArgs, Array.toList_extract, List.extract_eq_take_drop] using ha
   rw [Hrange]
   apply Closed.instantiateRevList (Nat.le_refl 0) _ HrawClosed
   rw [Nat.zero_add, hrawLength]

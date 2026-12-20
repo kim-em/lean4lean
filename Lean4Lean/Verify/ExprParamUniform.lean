@@ -429,7 +429,7 @@ private theorem map_abstractN_fvars {xs : List FVarId} (hnd : xs.Nodup) (d : Nat
   simp only [List.map_map, List.getElem_map, Function.comp_apply, paramBVars,
     List.getElem_range]
   have hi : i < xs.length := by simpa using h1
-  simp [Expr.abstractN, lastRevIdx?_getElem hnd hi]
+  simp [Expr.abstractN, Expr.idxOf?_reverse_eq_lastRevIdx?, lastRevIdx?_getElem hnd hi]
 
 /-- Abstracting the (distinct) parameter fvars turns the free-variable form into the
 bound-variable form at the same depth. -/
@@ -468,7 +468,7 @@ theorem abstractN_of_disjoint {ys : List FVarId} {e : Expr} (H : ParamUniform he
       conv => rhs; rw [← List.map_id params]
       refine List.map_congr_left fun p hmem => ?_
       obtain ⟨fv, rfl, hfv⟩ := hp p hmem
-      simp [Expr.abstractN, lastRevIdx?_eq_none_of_not_mem hfv]
+      simp [Expr.abstractN, Expr.idxOf?_reverse_eq_lastRevIdx?, lastRevIdx?_eq_none_of_not_mem hfv]
     rw [this]; exact .head hc
   | app _ _ ihf iha => exact .app (ihf d) (iha d)
   | const hc => exact .const hc

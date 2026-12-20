@@ -1624,7 +1624,7 @@ theorem ConstructorLowering.Resolved.abstractExpansionAbove
     have htail' := Hopening.toParamOpening.forallResidual
       HopeningTelescope
     rw [Hselection.expressions, Expr.instantiateRev_eq,
-      Expr.instantiate_eq] at htail'
+      Expr.instantiate_eq_of_fvarListRev] at htail'
     simpa [Expr.instantiateList_reverse] using htail'
   have hsourceOpened : Hopened.sourceResidual = tail := by
     rw [hsourceResidual, hsourceTelescopeResidual, htail]

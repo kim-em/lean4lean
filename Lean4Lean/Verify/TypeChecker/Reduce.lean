@@ -14,20 +14,20 @@ theorem rawNatLitExt?.WF {c : VContext} (H : rawNatLitExt? e = some n) (he : c.T
   have hn := this.lit_has_type
   exact ⟨hn, this.unique (TrExprS.natLit c.hasPrimitives hn n).1⟩
 
-theorem checkNatSize.WF {c : VContext} {s : VState} :
+theorem checkNatSize.WF {c : VContext} {s : State} :
     (checkNatSize n).WF c s fun _ _ => True := by
   unfold checkNatSize; refine .read ?_; split <;> [exact .throw; exact .pure trivial]
 
-theorem checkNatResult.WF {c : VContext} {s : VState} :
+theorem checkNatResult.WF {c : VContext} {s : State} :
     (checkNatResult r).WF c s fun _ _ => True := checkNatSize.WF
 
-theorem checkNatPow.WF {c : VContext} {s : VState} :
+theorem checkNatPow.WF {c : VContext} {s : State} :
     (checkNatPow base exp).WF c s fun _ _ => True := by
   unfold checkNatPow
   refine (M.WF.liftExcept (Q := fun _ => True) fun _ _ => ⟨⟩).bind fun _ _ _ _ => .read ?_
   split <;> [exact .throw; exact .pure trivial]
 
-theorem checkNatShiftLeft.WF {c : VContext} {s : VState} :
+theorem checkNatShiftLeft.WF {c : VContext} {s : State} :
     (checkNatShiftLeft v shift).WF c s fun _ _ => True := by
   unfold checkNatShiftLeft
   split <;> [exact .pure trivial; skip]

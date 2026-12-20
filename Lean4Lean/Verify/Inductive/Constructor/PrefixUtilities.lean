@@ -138,8 +138,8 @@ the body and substitution array. -/
 theorem _root_.Lean4Lean.FVarsIn.instantiateRev
     (He : FVarsIn P e) (Hsubst : ∀ a ∈ subst, FVarsIn P a) :
     FVarsIn P (e.instantiateRev subst) := by
-  rw [Expr.instantiateRev_eq, Expr.instantiate_eq]
-  apply He.instantiateList
+  rw [Expr.instantiateRev_eq, Expr.instantiateN_eq]
+  apply He.instantiateN
   intro a ha
   apply Hsubst a
   simpa using ha

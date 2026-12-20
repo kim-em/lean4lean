@@ -320,7 +320,7 @@ theorem LocalContext.mkBindingListN_forallBinderAt
       have hdomain :
           (type.abstractN (fvars.take i)).abstractN [fv] i =
             type.abstractN (fv :: fvars.take i) := by
-        have Hclose := Expr.abstractN_cons (List.nodup_cons.1 hprefixNodup).1 type 0
+        have Hclose := Expr.abstractN_cons (a := fv) (xs := fvars.take i) type 0
         simpa [List.length_take, Nat.min_eq_left (Nat.le_of_lt hiTail)] using Hclose.symm
       simp only [Nat.zero_add] at Habstract
       rw [hdomain] at Habstract
@@ -425,7 +425,10 @@ theorem LocalContext.mkForall_cons_cdecl {lctx : LocalContext}
   rw [LocalContext.mkForall, LocalContext.mkBinding_eq' hex nd hb hclosed.declsClosed,
     LocalContext.mkBindingList_cons hxs nd, LocalContext.mkForall,
     LocalContext.mkBinding_eq' hxs (List.nodup_cons.mp nd).2 hb hclosed.declsClosed]
-  simp [LocalContext.mkBindingList1, hx]
+  have hcl := (LocalContext.mkBindingListN_eq_mkBindingList (isLambda := false) hxs
+    (List.nodup_cons.mp nd).2 hb hclosed.declsClosed).2
+  simp [LocalContext.mkBindingList1, hx, Expr.abstractN_nil,
+    Expr.abstractN_singleton (Nat.le_zero.2 hcl.looseBVarRange_zero)]
 
 /-- Nested local-context foralls over disjoint lists combine. -/
 theorem LocalContext.mkForall_mkForall {lctx : LocalContext}

@@ -412,7 +412,7 @@ theorem Expr.abstractList_instantiateRevList_eq_self
         (fvars.map Expr.fvar) k = e := by
   induction e generalizing k with
   | bvar i =>
-      rw [Lean.Expr.abstractList_bvar_lt (i := i) (k := k) fvars hclosed]
+      rw [Lean.Expr.abstractList_bvar_lt (i := i) (k := k) (xs := fvars) hclosed]
       exact Expr.instantiateRevList_bvar_fvars_lt fvars i k hclosed
   | fvar fv =>
       by_cases hmem : fv ∈ fvars

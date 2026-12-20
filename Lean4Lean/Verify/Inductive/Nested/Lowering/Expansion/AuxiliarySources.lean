@@ -530,7 +530,7 @@ theorem TrExprS.abstractSelectedExpansion
           Expr.closed_of_abstractList (by
             simpa [Nat.add_comm] using Hclosed)
         simpa only [Closed] using HsourceClosed
-      rw [Expr.abstractList_bvar_lt fvars hi] at Hcanonical
+      rw [Expr.abstractList_bvar_lt (xs := fvars) hi] at Hcanonical
       cases Hcanonical with
       | bvar HcanonicalLookup =>
           exact Hbridge.localLookup i hi HcanonicalLookup HcurrentLookup
@@ -543,7 +543,7 @@ theorem TrExprS.abstractSelectedExpansion
           exact Hbridge.selected i hi HcanonicalLookup HcurrentLookup
   | @sort level currentLevel currentCtx HcurrentLevel =>
       have habstract : (Expr.sort level).abstractList fvars abstractDepth =
-          .sort level := Lean.Expr.abstractList_sort'
+          .sort level := Lean.Expr.abstractList_sort
       rw [habstract] at Hcanonical
       cases Hcanonical with
       | sort HcanonicalLevel =>
@@ -623,7 +623,7 @@ theorem TrExprS.abstractSelectedExpansion
   | @lit literal currentCtx currentTarget Hcontains HcurrentConstructor ih =>
       have habstract : (Expr.lit literal).abstractList fvars abstractDepth =
           .lit literal :=
-        Lean.Expr.abstractList_lit'
+        Lean.Expr.abstractList_lit
       rw [habstract] at Hcanonical
       have heq :=
         (TrExprS.ContextFree.literal literal).translation_unique

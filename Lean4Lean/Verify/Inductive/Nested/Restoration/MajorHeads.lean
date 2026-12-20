@@ -285,8 +285,8 @@ theorem NestedRun.restoredMajorHead {ves : VEnvs}
     refine ⟨I0, lsI, ?_, Or.inr ⟨nested, lsI, hnested, hnestedFn⟩⟩
     rw [hout, Expr.getAppFn_mkAppList]
     obtain ⟨xs, hxs⟩ := hparamsFVars
-    rw [hxs, Expr.abstractN_eq, Expr.instantiateRev_eq, Expr.instantiate_eq]
-    exact Expr.getAppFn_instantiateList_of_const (Expr.getAppFn_abstractN_const hnestedFn)
+    rw [hxs, Expr.abstractN_eq, Expr.instantiateRev_eq, Expr.instantiateN_eq]
+    exact Expr.getAppFn_instantiateN_of_const (Expr.getAppFn_abstractN_const hnestedFn)
   · have hrecName : ∀ new, auxRec.find? fam = some new → new = fam := by
       intro new hnew
       have h1 := A.recursorName fam
