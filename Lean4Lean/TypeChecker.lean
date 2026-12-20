@@ -72,7 +72,12 @@ abbrev RecM := ReaderT Methods M
 inductive ReductionStatus where
   | continue (tn sn : Expr)
   | unknown (tn sn : Expr)
-  | bool (b : Bool)
+  | true
+  | false (tn sn : Expr)
+
+def ReductionStatus.bool (tn sn : Expr) : Bool → ReductionStatus
+  | .true => .true
+  | .false => .false tn sn
 
 namespace Inner
 
@@ -224,6 +229,44 @@ def getSortLevel (e : Expr) : RecM Level := do
 zero. -/
 def isProp (e : Expr) : RecM Bool := return (← getSortLevel e).isAlwaysZero
 
+/-- An upper bound on the number of bytes the runtime uses to store `n`: one machine word for a
+scalar, and one word per 64 bits for a GMP numeral, as `lean_nat_size_in_bytes` reports. -/
+def natSizeInBytes (n : Nat) : Nat := 8 * (n.log2 / 64 + 1)
+
+/-- Throws if a `Nat` numeral of (at most) `bytes` bytes exceeds `FuelConfig.natMaxSize`. -/
+def checkNatSize (bytes : Nat) : M Unit := do
+  if bytes > (← read).fuel.natMaxSize then
+    throw <| .other "the kernel refused a `Nat` numeral because its size exceeds the maximum; \
+      increase `natMaxSize` to allow it"
+
+/-- The runtime's `Nat.pow` and `Nat.shiftLeft` require their second argument to fit in a 32-bit
+unsigned integer, and abort the process otherwise; this throws instead. -/
+def checkCountArg (count : Nat) (op : String) : Except Exception Unit := do
+  if count > UInt32.size - 1 then
+    throw <| .other s!"the kernel refused to evaluate `{op}` because its second argument does \
+      not fit in a 32-bit unsigned integer"
+
+/-- `post` for `Nat.succ`, `Nat.add` and `Nat.mul`: these can accumulate large numerals in a
+recursor loop, but their operands are already bounded, so the result is cheap to compute and is
+rejected afterwards if it is too big. (`Nat.sub` needs no check: its result is at most its first
+operand.) -/
+def checkNatResult (r : Nat) : M Unit := checkNatSize (natSizeInBytes r)
+
+/-- `pre` for `Nat.pow`: `base ^ exp` has at most `natSizeInBytes base * exp` bytes (and is `0` or
+`1` for `base ≤ 1`), so it is rejected before it is computed. -/
+def checkNatPow (base exp : Nat) : M Unit := do
+  checkCountArg exp "Nat.pow"
+  if base > 1 && natSizeInBytes base * exp > (← read).fuel.natMaxSize then
+    throw <| .other "the kernel refused to evaluate `Nat.pow` because the result would exceed \
+      the maximum numeral size; increase `natMaxSize` to allow it"
+
+/-- `pre` for `Nat.shiftLeft`: `v <<< shift = v * 2 ^ shift` has about
+`natSizeInBytes v + shift / 8` bytes, and `0 <<< _ = 0`. -/
+def checkNatShiftLeft (v shift : Nat) : M Unit := do
+  unless v == 0 do
+    checkCountArg shift "Nat.shiftLeft"
+    checkNatSize (natSizeInBytes v + shift / 8 + 1)
+
 /-- Infers the type of structure projection `e`. -/
 def inferProj (typeName : Name) (idx : Nat) (struct structType : Expr) : RecM Expr := do
   let e := Expr.proj typeName idx struct
@@ -269,6 +312,8 @@ def inferType' (e : Expr) (inferOnly : Bool) : RecM Expr := do
         match l with
         | .natVal _ => _ ← (← getEnv).get ``Nat
         | .strVal _ => _ ← (← getEnv).get ``Char.ofNat; _ ← (← getEnv).get ``String.ofList
+      -- Numerals entering the kernel obey the same bound as the ones `reduceNat` computes.
+      if let .natVal n := l then checkNatSize (natSizeInBytes n)
       pure (mkConst l.typeName)
     | .mdata _ e => inferType' e inferOnly
     | .proj s idx e => inferProj s idx e (← inferType' e inferOnly)
@@ -334,10 +379,9 @@ def whnfFVar (e : Expr) (cheapProj : Bool) : RecM Expr := do
     return ← whnfCore v cheapProj
   return e
 
-/-- Reduces a projection of `struct` at index `idx` (when `struct` is reducible to a constructor
-application). -/
-def reduceProj (idx : Nat) (struct : Expr) (cheapProj : Bool) : RecM (Option Expr) := do
-  let mut c ← (if cheapProj then whnfCore struct cheapProj else whnf struct)
+/-- `reduceProj` on a structure that has already been reduced (C++ `reduce_proj_core`). -/
+def reduceProjCore (idx : Nat) (struct : Expr) : RecM (Option Expr) := do
+  let mut c := struct
   if let .lit (.strVal s) := c then
     c ← whnf (.strLitToConstructor s)
   c.withApp fun mk args => do
@@ -345,6 +389,13 @@ def reduceProj (idx : Nat) (struct : Expr) (cheapProj : Bool) : RecM (Option Exp
   let env ← getEnv
   let .ctorInfo mkInfo ← env.get mkC | return none
   return args[mkInfo.numParams + idx]?
+
+/-- Reduces a projection of `struct` at index `idx` (when `struct` is reducible to a constructor
+application). -/
+def reduceProj (idx : Nat) (struct : Expr) (cheapProj : Bool) : RecM (Option Expr) :=
+  -- an explicit `>>=`: with the new `do` elaborator, `reduceProjCore idx (← if ..)` lifts the
+  -- bind into both branches, which `reduceProj.WF` cannot see through
+  (if cheapProj then whnfCore struct cheapProj else whnf struct) >>= reduceProjCore idx
 
 def isLetFVar (lctx : LocalContext) (fvar : FVarId) : Bool :=
   lctx.find? fvar matches some (.ldecl ..)
@@ -439,31 +490,21 @@ def unfoldDefinition (e : Expr) : RecM (Option Expr) := do
   else
     unfoldDefinitionCore e
 
-def reduceNative (_env : Environment) (e : Expr) : Except Exception (Option Expr) := do
-  let .app f (.const c _) := e | return none
-  if f == .const ``reduceBool [] then
-    throw <| .other s!"lean4lean does not support 'reduceBool {c}' reduction"
-  else if f == .const ``reduceNat [] then
-    throw <| .other s!"lean4lean does not support 'reduceNat {c}' reduction"
-  return none
-
 def rawNatLitExt? (e : Expr) : Option Nat := if e == .natZero then some 0 else e.rawNatLit?
 
 /-- Reduces the application `f a b` to a Nat literal if `a` and `b` can be reduced to Nat literals.
+`pre` runs on the two operands before `f` is evaluated, and `post` on the result.
 
 Note: `f` should have an (efficient) external implementation. -/
-def reduceBinNatOp (f : Nat → Nat → Nat) (a b : Expr) : RecM (Option Expr) := do
+def reduceBinNatOp (f : Nat → Nat → Nat) (a b : Expr)
+    (pre : Nat → Nat → M Unit := fun _ _ => pure ())
+    (post : Nat → M Unit := fun _ => pure ()) : RecM (Option Expr) := do
   let some v1 := rawNatLitExt? (← whnf a) | return none
   let some v2 := rawNatLitExt? (← whnf b) | return none
-  return some <| .lit <| .natVal <| f v1 v2
-
-def reducePowMaxExp : Nat := 1 <<< 24
-
-def reducePow (a b : Expr) : RecM (Option Expr) := do
-  let some v1 := rawNatLitExt? (← whnf a) | return none
-  let some v2 := rawNatLitExt? (← whnf b) | return none
-  if v2 > reducePowMaxExp then return none
-  return some <| .lit <| .natVal <| Nat.pow v1 v2
+  pre v1 v2
+  let r := f v1 v2
+  post r
+  return some <| .lit <| .natVal r
 
 /-- Reduces the application `f a b` to a boolean expression if `a` and `b` can be reduced to Nat
 literals.
@@ -485,13 +526,14 @@ def reduceNat (e : Expr) : RecM (Option Expr) := do
     let f := e.appFn!
     if f == .const ``Nat.succ [] then
       let some v := rawNatLitExt? (← whnf e.appArg!) | return none
+      checkNatResult (v + 1)
       return some <| .lit <| .natVal <| v + 1
   else if nargs == 2 then
     let .app (.app (.const f _) a) b := e | return none
-    if f == ``Nat.add then return ← reduceBinNatOp Nat.add a b
+    if f == ``Nat.add then return ← reduceBinNatOp Nat.add a b (post := checkNatResult)
     if f == ``Nat.sub then return ← reduceBinNatOp Nat.sub a b
-    if f == ``Nat.mul then return ← reduceBinNatOp Nat.mul a b
-    if f == ``Nat.pow then return ← reducePow a b
+    if f == ``Nat.mul then return ← reduceBinNatOp Nat.mul a b (post := checkNatResult)
+    if f == ``Nat.pow then return ← reduceBinNatOp Nat.pow a b (pre := checkNatPow)
     if f == ``Nat.gcd then return ← reduceBinNatOp Nat.gcd a b
     if f == ``Nat.mod then return ← reduceBinNatOp Nat.mod a b
     if f == ``Nat.div then return ← reduceBinNatOp Nat.div a b
@@ -500,7 +542,8 @@ def reduceNat (e : Expr) : RecM (Option Expr) := do
     if f == ``Nat.land then return ← reduceBinNatOp Nat.land a b
     if f == ``Nat.lor then return ← reduceBinNatOp Nat.lor a b
     if f == ``Nat.xor then return ← reduceBinNatOp Nat.xor a b
-    if f == ``Nat.shiftLeft then return ← reduceBinNatOp Nat.shiftLeft a b
+    if f == ``Nat.shiftLeft then
+      return ← reduceBinNatOp Nat.shiftLeft a b (pre := checkNatShiftLeft)
     if f == ``Nat.shiftRight then return ← reduceBinNatOp Nat.shiftRight a b
   return none
 
@@ -520,9 +563,7 @@ def whnf' (e : Expr) : RecM Expr := do
   let rec loop t
   | 0 => throw .deterministicTimeout
   | fuel+1 => do
-    let env ← getEnv
     let t ← whnfCore' t
-    if let some t ← reduceNative env t then return t
     if let some t ← reduceNat t then return t
     let some t ← unfoldDefinition t | return t
     loop t fuel
@@ -701,8 +742,8 @@ def lazyDeltaReductionStep (tn sn : Expr) : RecM ReductionStatus := do
   let cont tn sn :=
     return match ← quickIsDefEq tn sn with
     | .undef => .continue tn sn
-    | .true => .bool true
-    | .false => .bool false
+    | .true => .true
+    | .false => .false tn sn
   match isDelta env tn, isDelta env sn with
   | none, none => return .unknown tn sn
   | some _, none =>
@@ -730,7 +771,7 @@ def lazyDeltaReductionStep (tn sn : Expr) : RecM ReductionStatus := do
       then
         if Level.isEquivList tn.getAppFn.constLevels! sn.getAppFn.constLevels! then
           if ← isDefEqArgs tn sn then
-            return .bool true
+            return .true
         cacheFailure tn sn
       cont (← delta tn) (← delta sn)
 
@@ -767,20 +808,33 @@ where
   | 0 => throw .deterministicTimeout
   | fuel+1 => do
     let r ← isDefEqOffset tn sn
-    if r != .undef then return .bool (r == .true)
+    if r != .undef then return .bool tn sn (r == .true)
     if !tn.hasFVar && !sn.hasFVar || (← readThe Context).eagerReduce then
       if let some tn' ← reduceNat tn then
-        return .bool (← isDefEqCore tn' sn)
+        return .bool tn' sn (← isDefEqCore tn' sn)
       else if let some sn' ← reduceNat sn then
-        return .bool (← isDefEqCore tn sn')
-    let env ← getEnv
-    if let some tn' ← reduceNative env tn then
-      return .bool (← isDefEqCore tn' sn)
-    else if let some sn' ← reduceNative env sn then
-      return .bool (← isDefEqCore tn sn')
+        return .bool tn sn' (← isDefEqCore tn sn')
     match ← lazyDeltaReductionStep tn sn with
     | .continue tn sn => loop tn sn fuel
     | r => return r
+
+/-- C++ `lazy_delta_proj_reduction`: for `t.idx =?= s.idx`, lazily delta-unfold the two
+structures, and once that stalls compare the projected *fields* rather than the structures. -/
+def lazyDeltaProjReduction (t s : Expr) (idx : Nat) : RecM Bool := do
+  loop t s (← readThe Context).fuel.lazyDelta
+where
+  finish tn sn := do
+    if let some tf ← reduceProjCore idx tn then
+      if let some sf ← reduceProjCore idx sn then
+        return ← isDefEqCore tf sf
+    isDefEqCore tn sn
+  loop tn sn
+  | 0 => throw .deterministicTimeout
+  | fuel+1 => do
+    match ← lazyDeltaReductionStep tn sn with
+    | .continue tn sn => loop tn sn fuel
+    | .true => return true
+    | .unknown tn sn | .false tn sn => finish tn sn
 
 /-- If `t` is a string literal and `s` is a `String.ofList` application, checks that they are defeq
 after expanding `t` into a `String.ofList` application of an explicit character list. Otherwise,
@@ -828,7 +882,8 @@ def isDefEqCore' (t s : Expr) : RecM Bool := do
 
   match ← lazyDeltaReduction tn sn with
   | .continue .. => unreachable!
-  | .bool b => return b
+  | .true => return true
+  | .false .. => return false
   | .unknown tn sn =>
 
   match tn, sn with
@@ -837,7 +892,7 @@ def isDefEqCore' (t s : Expr) : RecM Bool := do
   | .fvar tv, .fvar sv => if tv == sv then return true
   | .proj _ ti te, .proj _ si se =>
     -- optimized by the previous reduction functions using `cheapProj := true`
-    if ti == si then if ← isDefEq te se then return true
+    if ti == si then if ← lazyDeltaProjReduction te se ti then return true
   | _, _ => pure ()
 
   -- the previous reduction functions used `cheapProj := true`, so we may not have a complete WHNF
@@ -887,16 +942,16 @@ def whnfCore (e : Expr) : M Expr := (Inner.whnfCore e).run
 
 def unfoldDefinition (e : Expr) : M Expr := return (← (Inner.unfoldDefinition e).run).getD e
 
-/-- Infers the type of expression `e`. Note that this uses the optimization `inferOnly := true`, and
-so should only be used for the purpose of type inference on terms that are known to be well-typed.
-To typecheck terms for the first time, use `checkType`. -/
-def inferType (e : Expr) : M Expr := (Inner.inferType e).run
+/-- Infers the type of expression `e`. If `inferOnly := false`, this function throws an error
+whenever `e` is not typeable according to Lean's algorithmic typing judgment (barring resource
+exhaustion: it may also throw `.deterministicTimeout` or `.deepRecursion` on a typeable term).
+Setting `inferOnly := true` optimizes to avoid unnecessary checks in the case that `e` is already
+known to be well-typed. -/
+def inferType (e : Expr) (inferOnly := true) : M Expr := (Inner.inferType e inferOnly).run
 
 /-- Infers the type of expression `e` and checks that `e` is well-typed according to Lean's typing
-judgment.
-
-Use `inferType` to infer type alone. -/
-def checkType (e : Expr) : M Expr := (Inner.inferType e (inferOnly := false)).run
+judgment. Use `inferType` to infer the type alone. -/
+abbrev checkType (e : Expr) : M Expr := inferType e (inferOnly := false)
 
 @[inherit_doc isDefEqCore]
 def isDefEq (t s : Expr) : M Bool := (Inner.isDefEq t s).run
@@ -911,29 +966,7 @@ def ensureSort (t : Expr) (s := t) : M Expr := (ensureSortCore t s).run
 def ensureForall (t : Expr) (s := t) : M Expr := (ensureForallCore t s).run
 
 /-- Ensures that `e` is a type/proposition. If it is not, throws an error. -/
-def ensureType (e : Expr) : M Expr := do ensureSort (← inferType e) e
-
-def etaExpand (e : Expr) : M Expr :=
-  let rec loop fvars
-  | .lam name dom body bi => do
-    let d := dom.instantiateRev fvars
-    withLocalDecl name bi d fun fv => do
-      let fvars := fvars.push fv
-      loop fvars body
-  | it => do
-    let itType ← whnf <| ← inferType <| it.instantiateRev fvars
-    if !itType.isForall then return e
-    let rec loop2 fvars args
-    | 0, _ => throw .deepRecursion
-    | fuel + 1, .forallE name dom body bi => do
-      let d := dom.instantiateRev fvars
-      withLocalDecl name bi d fun arg => do
-        let fvars := fvars.push arg
-        let args := args.push arg
-        loop2 fvars args fuel <| ← whnf <| body.instantiate1 arg
-    | _, it => return (← getLCtx).mkLambda fvars (mkAppN it args)
-    loop2 fvars #[] (← readThe Context).fuel.etaExpand itType
-  loop #[] e
+def ensureType (e : Expr) (inferOnly := true) : M Expr := do ensureSort (← inferType e inferOnly) e
 
 -- for testing:
 

@@ -331,6 +331,9 @@ theorem M.WF.liftExcept {c : VContext} {s : VState} {x : Except Exception α} {Q
   cases x <;> cases eq
   exact ⟨s, rfl, .rfl, wf, h _ rfl⟩
 
+theorem M.WF.read {c : VContext} {s : VState} {f : Context → M α} {Q}
+    (H : M.WF c s (f c.toContext) Q) : (read >>= f).WF c s Q := H
+
 theorem M.WF.lift {c : VContext} {s : VState} {x : M α} {Q} (h : x.WF c s Q) :
     RecM.WF c s x Q := fun _ _ => h
 
@@ -377,6 +380,9 @@ theorem getEnv.WF {c : VContext} {s : VState} :
     M.WF c s getEnv fun a s' => c.env = a ∧ s = s' := by
   rintro wf _ _ ⟨⟩; exact ⟨_, rfl, .rfl, wf, rfl, rfl⟩
 
+theorem M.WF.getEnv {c : VContext} {s : VState} {f : Environment → M α} {Q}
+    (H : WF c s (f c.env) Q) : (liftM getEnv >>= f).WF c s Q := H
+
 theorem RecM.WF.getEnv {c : VContext} {s : VState} {f : Environment → RecM α} {Q}
     (H : WF c s (f c.env) Q) : (liftM getEnv >>= f).WF c s Q := H
 
@@ -422,6 +428,15 @@ def VContext.withMLC (c : VContext) (m : MLCtx) [wf : c.MLCWF m] : VContext :=
 @[simp] theorem VContext.withMLC_self (c : VContext) : c.withMLC c.mlctx = c := by
   simp [withMLC, c.lctx_eq]
 
+/-- `withMLC` only moves the local context; the ambient environment and universe parameters are
+untouched, so judgements stated at `c` and at `c.withMLC m` are interchangeable. -/
+@[simp] theorem VContext.withMLC_venv (c : VContext) (m) [c.MLCWF m] :
+    (c.withMLC m).venv = c.venv := rfl
+@[simp] theorem VContext.withMLC_lparams (c : VContext) (m) [c.MLCWF m] :
+    (c.withMLC m).lparams = c.lparams := rfl
+@[simp] theorem VContext.withMLC_mlctx (c : VContext) (m) [c.MLCWF m] :
+    (c.withMLC m).mlctx = m := rfl
+
 def VState.next (s : VState) : VState := { s with ngen := s.ngen.next }
 
 protected theorem RecM.WF.withLocalDecl {c : VContext} {m} [cwf : c.MLCWF m]
@@ -458,6 +473,56 @@ protected theorem RecM.WF.withLocalDecl {c : VContext} {m} [cwf : c.MLCWF m]
       trctx, inferTypeI_wf := hic wf.inferTypeI_wf, inferTypeC_wf := hic wf.inferTypeC_wf
       whnfCore_wf := hwc wf.whnfCore_wf, whnf_wf := hwc wf.whnf_wf, unfold_wf := wf.unfold_wf }
   let ⟨s', hs1, hs2, wf', hs4⟩ := H _ _ _ (hs.trans le) h1 _ mwf this a s' e
+  refine have le' := le.trans hs2; ⟨s', hs1, le', ?_, hs4⟩
+  have hic {ic} (H : InferCache.WF (c.withMLC m') s' ic) :
+      InferCache.WF (c.withMLC m) s' ic := fun _ _ h => (H h).weakN_inv c.Ewf wf'.trctx.wf
+  have hwc {wc} (H : WHNFCache.WF (c.withMLC m') s' wc) :
+      WHNFCache.WF (c.withMLC m) s' wc := fun _ _ h => (H h).weakN_inv c.Ewf wf'.trctx.wf
+  let ⟨_, _, a1, a2, a3⟩ := wf'.ectx
+  exact {
+    ngen_wf := (by simpa [VContext.withMLC] using wf'.ngen_wf :).2
+    ectx := ⟨_, _, a1, .comp (.skip_fvar _ _ .refl) a2, a3⟩
+    trctx := wf.trctx
+    inferTypeI_wf := hic wf'.inferTypeI_wf, inferTypeC_wf := hic wf'.inferTypeC_wf
+    whnfCore_wf := hwc wf'.whnfCore_wf, whnf_wf := hwc wf'.whnf_wf, unfold_wf := wf'.unfold_wf
+  }
+
+/-- The `M`-level twin of `RecM.WF.withLocalDecl`. The primitive checker probes its
+definitions under `withLocalDecl` in `M`, so it needs this form. -/
+protected theorem M.WF.withLocalDecl {c : VContext} {m} [cwf : c.MLCWF m]
+    {s : VState} {f : Expr → M α} {Q name ty ty' bi}
+    (hty : (c.withMLC m).TrExprS ty ty')
+    (hty' : (c.withMLC m).IsType ty')
+    (hs : s₀ ≤ s)
+    (H : ∀ id cwf' s', s₀ ≤ s' → ¬s.ngen.Reserves id →
+      WF (c.withMLC (.vlam id name ty ty' bi m) (wf := cwf')) s' (f (.fvar id)) Q) :
+    (withLocalDecl name bi ty f).WF (c.withMLC m) s Q := by
+  intro wf a s' e
+  let id := s.ngen.curr
+  have h0 := s.ngen.next_reserves_self
+  have h1 := s.ngen.not_reserves_self
+  have le : s ≤ s.next := .next
+  have h1' := wf.find?_eq_none h1
+  let m' := m.vlam ⟨id⟩ name ty ty' bi
+  have cwf' : c.MLCWF m' := ⟨cwf.1, h1', hty, hty'⟩
+  have : VState.WF (c.withMLC m') s.next :=
+    have trctx := wf.trctx.mkLocalDecl h1' hty hty'
+    have hic {ic} (H : InferCache.WF (c.withMLC m) s ic) : InferCache.WF (c.withMLC m') s.next ic :=
+      fun _ _ h => ((H h).fresh c.Ewf.ordered trctx.wf).mono le
+    have hwc {wc} (H : WHNFCache.WF (c.withMLC m) s wc) : WHNFCache.WF (c.withMLC m') s.next wc :=
+      fun _ _ h => ((H h).fresh c.Ewf trctx.wf).mono le
+    { ngen_wf := by
+        simp [m', VContext.withMLC]; exact ⟨h0, fun _ h => le.reservesV (wf.ngen_wf _ h)⟩
+      ectx := by
+        let ⟨_, _, a1, a2, a3, a4⟩ := wf.ectx
+        refine
+          have b1 := ⟨a1, ?_, hty'.weak' c.Ewf.ordered a2.toCtx⟩
+          ⟨_, _, b1, a2.cons_fvar _ _ hty.fvarsList, a3.weak' c.Ewf (.skip_fvar _ _ .refl) b1,
+            fun _ h => by obtain _ | ⟨_, h⟩ := h <;> [exact h0; exact (a4 _ h).mono le]⟩
+        rintro _ _ ⟨⟩; exact ⟨mt (a4 _) h1, hty.fvarsList.trans a2.fvars_sublist.subset⟩
+      trctx, inferTypeI_wf := hic wf.inferTypeI_wf, inferTypeC_wf := hic wf.inferTypeC_wf
+      whnfCore_wf := hwc wf.whnfCore_wf, whnf_wf := hwc wf.whnf_wf, unfold_wf := wf.unfold_wf }
+  let ⟨s', hs1, hs2, wf', hs4⟩ := H _ _ _ (hs.trans le) h1 this a s' e
   refine have le' := le.trans hs2; ⟨s', hs1, le', ?_, hs4⟩
   have hic {ic} (H : InferCache.WF (c.withMLC m') s' ic) :
       InferCache.WF (c.withMLC m) s' ic := fun _ _ h => (H h).weakN_inv c.Ewf wf'.trctx.wf
@@ -732,6 +797,27 @@ theorem MLCtx.fvarRevList_prefix (c : MLCtx)
   | zero => simp
   | succ n ih => match c with | .vlam .. | .vlet .. => simp [ih]
 
+/-- The sharper form of `fvarRevList_prefix`: the variables a telescope opened and the ones it
+started from, in order. This is what says a term mentioning none of the former lives in the
+context the telescope was entered at. -/
+theorem MLCtx.fvars_eq_append (c : MLCtx) {n hn} :
+    c.vlctx.fvars = c.fvarRevList n hn ++ (c.dropN n hn).vlctx.fvars := by
+  induction n generalizing c with
+  | zero => simp
+  | succ n ih => match c with | .vlam .. | .vlet .. => simp; exact ih _
+
+/-- "Lives in the context the telescope was entered at" is an up-set for the telescope: the
+variables it opened are fresh, so the predicate is false on them and their dependency condition
+is vacuous. This is what lets `FVarsBelow` -- which `inferType`/`whnf` hand out -- be read as
+"still in the base context". -/
+theorem MLCtx.WF.isFVarUpSet_dropN : ∀ {c : MLCtx} (_ : c.WF env Us) (n hn),
+    IsFVarUpSet (· ∈ (c.dropN n hn).vlctx.fvars) c.vlctx
+  | _, wf, 0, _ => .fvars wf.tr.wf.fvwf
+  | .vlam _ _ _ _ _ c, ⟨h1, h2, _⟩, _+1, _
+  | .vlet _ _ _ _ _ _ c, ⟨h1, h2, _⟩, _+1, _ =>
+    ⟨h1.isFVarUpSet_dropN _ _, fun h =>
+      (h1.tr.find?_eq_none.1 h2 (dropN_fvars_subset (c := c) _ _ h)).elim⟩
+
 theorem MLCtx.WF.fvars_nodup : ∀ {c : MLCtx}, c.WF env Us → c.vlctx.fvars.Nodup
   | .nil, _ => .nil
   | .vlam _ _ _ _ _ c, ⟨h1, h2, _⟩
@@ -777,7 +863,7 @@ inductive MLCtx.PartialForall : MLCtx → Nat → List FVarId → Expr → Prop 
 theorem MLCtx.PartialForall.full : MLCtx.PartialForall c n (c.fvarRevList n hn) e := by
   induction n generalizing c e with
   | zero => exact .nil
-  | succ n ih => match c with | .vlam .. | .vlet .. => constructor; apply ih
+  | succ n ih => match c with | .vlam .. | .vlet .. => constructor!; apply ih
 
 theorem MLCtx.PartialForall.sublist (H : MLCtx.PartialForall c n l e) : l <+ c.vlctx.fvars := by
   induction H with
@@ -785,8 +871,21 @@ theorem MLCtx.PartialForall.sublist (H : MLCtx.PartialForall c n l e) : l <+ c.v
   | vlam _ ih | vlet _ ih => simp [ih]
   | skip _ _ _ _ ih => exact ih.trans (List.sublist_cons_self ..)
 
+/-- Closedness of the let-binding step of the telescope model. -/
+private theorem letStep_closed (hty : Closed ty) (hv : Closed v) (he : Closed e) :
+    Closed (let e' := Expr.abstract1 fv e
+      if e'.hasLooseBVar' 0 then .letE x ty v e' false else e'.lowerLooseBVars' 1 1) := by
+  dsimp only
+  split
+  · exact ⟨hty, hv, he.abstract1⟩
+  rename_i h
+  have h' : (Expr.abstract1 fv e).hasLooseBVar' 0 = false := by simpa using h
+  rw [Expr.lowerLooseBVars_eq_instantiate h' (v := .sort .zero)]
+  exact he.abstract1.instantiate1 trivial
+
 theorem MLCtx.WF.mkForall_partial {c : MLCtx} (wf : c.WF env Us) (n hn)
-    (harr : arr.toList.reverse = l.map .fvar) (hp : MLCtx.PartialForall c n l e) :
+    (harr : arr.toList.reverse = l.map .fvar) (hp : MLCtx.PartialForall c n l e)
+    (he : Closed e) :
     c.lctx.mkForall arr e = c.mkForall n hn e := by
   have := congrArg (Array.mk ·.reverse) harr; simp at this
   rw [LocalContext.mkForall, this, ← List.map_reverse, LocalContext.mkBinding_eq,
@@ -795,20 +894,25 @@ theorem MLCtx.WF.mkForall_partial {c : MLCtx} (wf : c.WF env Us) (n hn)
     induction hp with
     | nil => simp
     | vlam hp ih | vlet hp ih =>
+      have hty := wf.2.2.1.closed; simp only [noBV] at hty
       simp
       refine (List.foldl_congr fun _ y h => ?_).trans <|
-        .trans (congrFun (congrArg _ ?_) _) (ih wf.1 _)
+        .trans (congrFun (congrArg _ ?_) _) (ih wf.1 _ ?_)
       · refine LocalContext.mkBindingList1_congr ?_
         rw [wf.find?_eq, wf.1.find?_eq, decls, List.find?, (?_ : (y == _) = false)]
         simp [LocalDecl.fvarId]; rintro ⟨⟩
         have := (List.cons_sublist_cons.2 hp.sublist).nodup wf.fvars_nodup; simp_all
-      · simp [LocalContext.mkBindingList1, wf.find?_eq, decls, LocalDecl.fvarId]
+      · simp [LocalContext.mkBindingList1, wf.find?_eq, decls, LocalDecl.fvarId,
+          Expr.abstractN_nil, Expr.abstractN_singleton he.looseBVarRange_le]
+      · first
+        | exact ⟨hty, he.abstract1⟩
+        | exact letStep_closed hty (by simpa [noBV] using wf.2.2.2.1.closed) he
     | skip h1 h2 h3 hp ih =>
       subst h2; simp [h3]
       rw [Expr.lowerLooseBVars_eq_instantiate h3 (v := default),
         Expr.abstract1_eq_liftLooseBVars h3, Expr.liftLooseBVars_eq_self (by simp [h1]),
         Expr.instantiate1_eq_self h1]
-      refine (List.foldl_congr fun _ y h => ?_).trans (ih wf.1 _)
+      refine (List.foldl_congr fun _ y h => ?_).trans (ih wf.1 _ he)
       refine LocalContext.mkBindingList1_congr ?_
       rw [wf.find?_eq, wf.1.find?_eq, decls, List.find?, (?_ : (y == _) = false)]
       simp [LocalDecl.fvarId]; rintro ⟨⟩
@@ -818,11 +922,11 @@ theorem MLCtx.WF.mkForall_partial {c : MLCtx} (wf : c.WF env Us) (n hn)
   · exact List.nodup_reverse.2 (hp.sublist.nodup wf.fvars_nodup)
 
 theorem MLCtx.WF.mkForall_eq {c : MLCtx} (wf : c.WF env Us) (n hn)
-    (harr : arr.toList.reverse = (c.fvarRevList n hn).map .fvar) :
-    c.lctx.mkForall arr e = c.mkForall n hn e := mkForall_partial wf n hn harr .full
+    (harr : arr.toList.reverse = (c.fvarRevList n hn).map .fvar) (he : Closed e) :
+    c.lctx.mkForall arr e = c.mkForall n hn e := mkForall_partial wf n hn harr .full he
 
 theorem MLCtx.WF.mkLambda_eq {c : MLCtx} (wf : c.WF env Us) (n hn)
-    (harr : arr.toList.reverse = (c.fvarRevList n hn).map .fvar) :
+    (harr : arr.toList.reverse = (c.fvarRevList n hn).map .fvar) (he : Closed e) :
     c.lctx.mkLambda arr e = c.mkLambda n hn e := by
   have := congrArg (Array.mk ·.reverse) harr; simp at this
   rw [LocalContext.mkLambda, this, ← List.map_reverse, LocalContext.mkBinding_eq,
@@ -833,14 +937,19 @@ theorem MLCtx.WF.mkLambda_eq {c : MLCtx} (wf : c.WF env Us) (n hn)
     | succ n ih =>
       match c with
       | .vlam .. | .vlet .. =>
+        have hty := wf.2.2.1.closed; simp only [noBV] at hty
         simp
         refine (List.foldl_congr fun _ y h => ?_).trans <|
-          .trans (congrFun (congrArg _ ?_) _) (ih wf.1 _)
+          .trans (congrFun (congrArg _ ?_) _) (ih wf.1 _ ?_)
         · refine LocalContext.mkBindingList1_congr ?_
           rw [wf.find?_eq, wf.1.find?_eq, decls, List.find?, (?_ : (y == _) = false)]
           simp [LocalDecl.fvarId]; rintro ⟨⟩
           have := wf.fvarRevList_nodup (n+1) hn; simp_all
-        · simp [LocalContext.mkBindingList1, wf.find?_eq, decls, LocalDecl.fvarId]
+        · simp [LocalContext.mkBindingList1, wf.find?_eq, decls, LocalDecl.fvarId,
+            Expr.abstractN_nil, Expr.abstractN_singleton he.looseBVarRange_le]
+        · first
+          | exact ⟨hty, he.abstract1⟩
+          | exact letStep_closed hty (by simpa [noBV] using wf.2.2.2.1.closed) he
   · intro _ h
     exact wf.tr.find?_eq_some.2 ((MLCtx.fvarRevList_prefix ..).subset (List.mem_reverse.1 h))
   · exact List.nodup_reverse.2 (wf.fvarRevList_nodup ..)
@@ -861,8 +970,10 @@ theorem inferType.WF' {c : VContext} {s : VState} (h1 : e.FVarsIn (· ∈ c.vlct
     RecM.WF c s (inferType e inferOnly) fun ty _ => ∃ e' ty', c.TrTyping e ty e' ty' :=
   fun _ wf => wf.inferType h1 hinf
 
+/-- With the translation already in hand, `hinf` is satisfied whichever mode is used, so this
+holds at both settings of `inferOnly`. -/
 theorem inferType.WF {c : VContext} {s : VState} (he : c.TrExprS e e') :
-    RecM.WF c s (inferType e true) fun ty _ => ∃ ty', c.TrTyping e ty e' ty' := by
+    RecM.WF c s (inferType e inferOnly) fun ty _ => ∃ ty', c.TrTyping e ty e' ty' := by
   refine .stateWF fun wf => ?_
   refine (inferType.WF' he.fvarsIn fun _ => ⟨_, he⟩).le
     fun _ _ _ ⟨_, _, h1, h2, h3, h4⟩ => ⟨_, h1, he, h3, ?_⟩

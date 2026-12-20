@@ -22,10 +22,6 @@ theorem whnfFVar.WF {c : VContext} {s : VState} (he : c.TrExprS (.fvar fv) e') :
   refine (TrExprS.fvar h1).uniq c.Ewf ?_ he
   exact .refl c.Ewf c.Δwf
 
-theorem reduceProj.WF {c : VContext} {s : VState} (he : c.TrExprS (.proj n i e) e') :
-    RecM.WF c s (reduceProj i e cheapProj) fun oe _ =>
-      ∀ e₁, oe = some e₁ → c.FVarsBelow (.proj n i e) e₁ ∧ c.TrExpr e₁ e' := sorry
-
 theorem whnfCore'.WF {c : VContext} {s : VState} (he : c.TrExprS e e') :
     RecM.WF c s (whnfCore' e cheapProj) fun e₁ _ =>
       c.FVarsBelow e e₁ ∧ c.TrExpr e₁ e' := by
@@ -91,6 +87,11 @@ theorem whnfCore'.WF {c : VContext} {s : VState} (he : c.TrExprS e e') :
       have := h2.rebuild_mkAppRevList c.Ewf c.Δwf stk.tr <|
         e.mkAppRevList_getAppArgsRevList ▸ he
       have ⟨_, a1, a2⟩ := this.beta c.Ewf c.Δwf br
+      have hl₂ : ∀ a ∈ l₂, a.looseBVarRange' = 0 := by
+        have := h5 ▸ (c.mlctx.noBV ▸ he.closed).getAppArgsRevList
+        simp [or_imp, forall_and] at this
+        exact fun a ha => (this.2 a ha).looseBVarRange_zero
+      rw [Expr.instantiateN_eq_instantiateList hl₂]
       refine (whnfCore.WF a1).bind fun _ _ _ ⟨b1, b2⟩ => ?_
       have hb := e.mkAppRevList_getAppArgsRevList ▸ h1.mkAppRevList
       exact hsave (hb.trans (.betaReduce br) |>.trans b1) <|
@@ -149,9 +150,7 @@ theorem whnf'.WF {c : VContext} {s : VState} (he : c.TrExprS e e') :
   have {e e' s n} (he : c.TrExprS e e') : (loop e n).WF c s fun e₁ _ =>
       c.FVarsBelow e e₁ ∧ c.TrExpr e₁ e' := by
     induction n generalizing s e e' with | zero => exact .throw | succ n ih => ?_
-    refine .getEnv <| (whnfCore'.WF he).bind fun e₁ s _ ⟨h1, _, he₁, eq⟩ => ?_
-    refine (M.WF.liftExcept reduceNative.WF).lift.bind fun _ _ _ h3 => ?_
-    split <;> [cases h3 _ rfl; skip]
+    refine (whnfCore'.WF he).bind fun e₁ s _ ⟨h1, _, he₁, eq⟩ => ?_
     refine (reduceNat.WF he₁).bind fun _ _ _ h3 => ?_; split
     · exact .pure ⟨.trans h1 (h3 _ rfl).1, (h3 _ rfl).2.defeq c.Ewf c.Δwf eq⟩
     refine (unfoldDefinition.WF he₁).bind fun _ _ _ H => ?_

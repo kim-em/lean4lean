@@ -1,4 +1,5 @@
 import Lean4Lean.Verify.Environment.Checker
+import Lean4Lean.Verify.Typing.PrimSpec
 
 namespace Lean4Lean
 open Lean4Lean
@@ -73,79 +74,6 @@ theorem VEnv.addDefEqs_mono {env₁ env₂ : VEnv} (H : env₁ ≤ env₂) :
   | [] => H
   | _ :: _ => VEnv.addDefEqs_mono (VEnv.addDefEq_mono H)
 
-theorem VEnv.addConst_eq_of_ne
-    {env env' : VEnv}
-    (hadd : env.addConst name ci = some env') (hne : name ≠ n) :
-    env'.constants n = env.constants n := by
-  unfold VEnv.addConst at hadd
-  split at hadd <;> cases hadd
-  simp [hne]
-
-theorem VEnv.HasPrimitives.addConst {env env' : VEnv} (H : env.HasPrimitives)
-    (hname : Environment.primitives.contains name = false)
-    (hadd : env.addConst name ci = some env') : env'.HasPrimitives := by
-  have le := VEnv.addConst_le hadd
-  have same {n} (hp : Environment.primitives.contains n = true) :
-      env'.constants n = env.constants n :=
-    VEnv.addConst_eq_of_ne hadd fun h => by subst h; simp_all
-  have oldContains {n} (hp : Environment.primitives.contains n = true) :
-      env'.contains n → env.contains n := fun ⟨ci, hci⟩ => ⟨ci, (same hp) ▸ hci⟩
-  have newContains {n} : env.contains n → env'.contains n := fun ⟨ci, hci⟩ => ⟨ci, le.constants hci⟩
-  refine let prims := _; have hprims : Environment.primitives = .ofList prims := rfl; ?_
-  replace hprims {n} : n ∈ prims → Environment.primitives.contains n := by
-    simp [hprims, NameSet.contains, NameSet.ofList]
-  simp only [List.mem_cons, prims] at hprims
-  constructor
-  · intro h
-    let ⟨h1, h2⟩ := H.bool (oldContains (hprims (by simp)) h)
-    exact ⟨newContains h1, newContains h2⟩
-  · intro ci h; apply H.boolFalse; rwa [← same (hprims (by simp))]
-  · intro ci h; apply H.boolTrue; rwa [← same (hprims (by simp))]
-  · intro h
-    let ⟨h1, h2⟩ := H.nat (oldContains (hprims (by simp)) h)
-    exact ⟨newContains h1, newContains h2⟩
-  · intro ci h; apply H.natZero; rwa [← same (hprims (by simp))]
-  · intro ci h; apply H.natSucc; rwa [← same (hprims (by simp))]
-  · intro h a b; exact (H.natAdd (oldContains (hprims (by simp)) h) a b).mono le
-  · intro h a b; exact (H.natSub (oldContains (hprims (by simp)) h) a b).mono le
-  · intro h a b; exact (H.natMul (oldContains (hprims (by simp)) h) a b).mono le
-  · intro h a b; exact (H.natPow (oldContains (hprims (by simp)) h) a b).mono le
-  · intro h a b; exact (H.natGcd (oldContains (hprims (by simp)) h) a b).mono le
-  · intro h a b; exact (H.natMod (oldContains (hprims (by simp)) h) a b).mono le
-  · intro h a b; exact (H.natDiv (oldContains (hprims (by simp)) h) a b).mono le
-  · intro h a b; exact (H.natBEq (oldContains (hprims (by simp)) h) a b).mono le
-  · intro h a b; exact (H.natBLE (oldContains (hprims (by simp)) h) a b).mono le
-  · intro h a b; exact (H.natLAnd (oldContains (hprims (by simp)) h) a b).mono le
-  · intro h a b; exact (H.natLOr (oldContains (hprims (by simp)) h) a b).mono le
-  · intro h a b; exact (H.natXor (oldContains (hprims (by simp)) h) a b).mono le
-  · intro h a b; exact (H.natShiftLeft (oldContains (hprims (by simp)) h) a b).mono le
-  · intro h a b; exact (H.natShiftRight (oldContains (hprims (by simp)) h) a b).mono le
-  · intro ci h; apply H.charOfNat; rwa [← same (hprims (by simp))]
-  · intro ci h
-    obtain ⟨rfl, h2, h3⟩ := H.stringOfList (by rwa [← same (hprims (by simp))])
-    exact ⟨rfl, h2.mono le, h3.mono le⟩
-
-theorem VEnv.HasPrimitives.addDefEq {env : VEnv} (H : env.HasPrimitives) :
-    (env.addDefEq df).HasPrimitives :=
-  { H with
-    natAdd h a b := (H.natAdd h a b).mono VEnv.addDefEq_le
-    natSub h a b := (H.natSub h a b).mono VEnv.addDefEq_le
-    natMul h a b := (H.natMul h a b).mono VEnv.addDefEq_le
-    natPow h a b := (H.natPow h a b).mono VEnv.addDefEq_le
-    natGcd h a b := (H.natGcd h a b).mono VEnv.addDefEq_le
-    natMod h a b := (H.natMod h a b).mono VEnv.addDefEq_le
-    natDiv h a b := (H.natDiv h a b).mono VEnv.addDefEq_le
-    natBEq h a b := (H.natBEq h a b).mono VEnv.addDefEq_le
-    natBLE h a b := (H.natBLE h a b).mono VEnv.addDefEq_le
-    natLAnd h a b := (H.natLAnd h a b).mono VEnv.addDefEq_le
-    natLOr h a b := (H.natLOr h a b).mono VEnv.addDefEq_le
-    natXor h a b := (H.natXor h a b).mono VEnv.addDefEq_le
-    natShiftLeft h a b := (H.natShiftLeft h a b).mono VEnv.addDefEq_le
-    natShiftRight h a b := (H.natShiftRight h a b).mono VEnv.addDefEq_le
-    stringOfList h :=
-      let ⟨h1, h2, h3⟩ := H.stringOfList h
-      ⟨h1, h2.mono VEnv.addDefEq_le, h3.mono VEnv.addDefEq_le⟩ }
-
 theorem safePrimitives_add' {env : Environment} (mapWF : env.constants.WF)
     (old : ∀ {n : Name} {ci}, env.find? n = some ci →
       Environment.primitives.contains n → ci.safety = .safe ∧ ci.levelParams = [])
@@ -211,7 +139,7 @@ theorem insertDefs_wf : ∀ {cis : List DefinitionVal} {C : ConstMap}, C.WF →
   | d :: ds, C, hC, hfr, hnd => by
     rw [List.map_cons, List.nodup_cons] at hnd
     refine insertDefs_wf (cis := ds) (hC.insert _ _ (hfr _ (.head _))) (fun e he => ?_) hnd.2
-    rw [hC.find?_insert, if_neg]; · exact hfr e (.tail _ he)
+    rw [hC.find?_insert, ite_eq_right]; · exact hfr e (.tail _ he)
     simp only [beq_iff_eq]; intro hh
     exact hnd.1 (List.mem_map.2 ⟨e, he, hh.symm⟩)
 
@@ -255,7 +183,7 @@ theorem TrEnv'.ignoreDefs : ∀ {vs : List DefinitionVal} {C : ConstMap},
     have H' := TrEnv'.ignore (ci := .defnInfo d) (hfr _ (.head _)) (hvis _ (.head _)) H
     show TrEnv' safety (insertDefs (SMap.insert C d.name (.defnInfo d)) ds) Q _
     refine TrEnv'.ignoreDefs (fun e he => hvis e (.tail _ he)) (fun e he => ?_) hnd.2 H'
-    rw [H.map_wf.find?_insert, if_neg]; · exact hfr e (.tail _ he)
+    rw [H.map_wf.find?_insert, ite_eq_right]; · exact hfr e (.tail _ he)
     simp only [beq_iff_eq]; intro hh
     exact hnd.1 (List.mem_map.2 ⟨e, he, hh.symm⟩)
 
@@ -265,7 +193,7 @@ theorem Environment.find?_add_of_ne {env : Environment} (mapWF : env.constants.W
   have hnone : env.constants.find? ci.name = none := by rwa [← mapWF.find?'_eq_find?]
   have mapWF' := mapWF.insert ci.name ci hnone
   change SMap.find?' (env.constants.insert ci.name ci) n = none
-  rw [mapWF'.find?'_eq_find?, mapWF.find?_insert, if_neg (by simpa using hne)]
+  rw [mapWF'.find?'_eq_find?, mapWF.find?_insert, ite_eq_right (by simpa using hne)]
   rwa [Kernel.Environment.find?, mapWF.find?'_eq_find?] at h
 
 /-- Data produced by `addMutual`'s header loop for one block member. -/
@@ -356,9 +284,9 @@ theorem addMutualBlock.WF {env : Environment} {ves : VEnvs} (wf : ves.WF env)
   obtain ⟨ves', hves'⟩ := VEnvs.axiom_of_choice hves'
   have hbaseSf (sf) (hv : sf ≤ bs) : ∃ b, (ves.venv sf).addConsts cis = some b ∧
       ves'.venv sf = b.addDefEqs cis := by
-    have h := hves' sf; rw [if_pos hv] at h; exact h
+    have h := hves' sf; rw [ite_eq_left hv] at h; exact h
   have hsame (sf) (hv : ¬ sf ≤ bs) : ves'.venv sf = ves.venv sf := by
-    have h := hves' sf; rwa [if_neg hv] at h
+    have h := hves' sf; rwa [ite_eq_right hv] at h
   refine ⟨ves', ?_, fun sf => by
     by_cases hv : sf ≤ bs
     · obtain ⟨b, hb, heq⟩ := hbaseSf sf hv
@@ -436,9 +364,9 @@ theorem addConstCore.WF {env : Environment} {ves : VEnvs} (wf : ves.WF env)
   obtain ⟨ves', hves'⟩ := VEnvs.axiom_of_choice hves'
   have hadd (safety) (hvisible : safety ≤ ci.safety) :
       (ves.venv safety).addConst ci.name ci'.toVConstant = some (ves'.venv safety) := by
-    have h := hves' safety; unfold VEnv.AddConst at h; rw [if_pos hvisible] at h; exact h.2.2
+    have h := hves' safety; unfold VEnv.AddConst at h; rw [ite_eq_left hvisible] at h; exact h.2.2
   have hsame (safety) (hvisible : ¬ safety ≤ ci.safety) : ves'.venv safety = ves.venv safety := by
-    have h := hves' safety; unfold VEnv.AddConst at h; rwa [if_neg hvisible] at h
+    have h := hves' safety; unfold VEnv.AddConst at h; rwa [ite_eq_right hvisible] at h
   refine ⟨ves', ?_, hves'⟩
   exact {
     tr {safety} := by
@@ -509,11 +437,11 @@ theorem addDef.WF {env : Environment} {ves : VEnvs} (wf : ves.WF env)
   have hbase (safety) (hvisible : safety ≤ (ConstantInfo.defnInfo v).safety) :
       ∃ base, (ves.venv safety).addConst v.name ci'.toVConstant = some base ∧
         ves'.venv safety = base.addDefEq ci'.toDefEq := by
-    have h := hves' safety; unfold VEnv.AddDef at h; rw [if_pos hvisible] at h
+    have h := hves' safety; unfold VEnv.AddDef at h; rw [ite_eq_left hvisible] at h
     obtain ⟨base, _, _, hadd, heq⟩ := h; exact ⟨base, hadd, heq⟩
   have hsame (safety) (hvisible : ¬ safety ≤ (ConstantInfo.defnInfo v).safety) :
       ves'.venv safety = ves.venv safety := by
-    have h := hves' safety; unfold VEnv.AddDef at h; rwa [if_neg hvisible] at h
+    have h := hves' safety; unfold VEnv.AddDef at h; rwa [ite_eq_right hvisible] at h
   refine ⟨ves', ?_, hves'⟩
   refine {
     tr {safety} := by
