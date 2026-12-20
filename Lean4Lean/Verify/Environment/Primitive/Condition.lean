@@ -785,7 +785,7 @@ theorem Reflects.check.WF {c : VContext} {s : State} {fail : ∀ {α}, M α}
     (hnil'.symm ▸ htypeT').weak0 c.Ewf
   have htypeTrΓ {Δ} : TrExprS c.venv c.lparams Δ Reflects.type type' :=
     TrExprS.of_nil_any c.Ewf.orderedStrong (hnil.symm ▸ htypeTr)
-  have htypeC : type'.ClosedN := ((htypeTΓ (Γ := [])).closedN' c.Ewf.orderedStrong.closed trivial).1
+  have htypeC : type'.ClosedN := ((htypeTΓ (Γ := [])).closedN' c.Ewf.ordered.closed trivial).1
   -- `Not : Prop → Prop`
   refine .bind (checkType.WF (by simp [FVarsIn]))
     fun _ _ _ ⟨Not', notTy', _, hNotTr, hNotTyTr, hNotT⟩ => ?_
@@ -906,7 +906,7 @@ theorem Reflects.checkITE.WF {fail : ∀ {α}, M α} (w : Reflects.WF c) (hnil :
   have hnil' : c.vlctx.toCtx = [] := by rw [hnil]; rfl
   have htypeT : c.venv.HasType c.lparams.length [] w.type' vexpr(Bool → Prop → Prop) :=
     hnil' ▸ w.typeT
-  have htc : w.type'.ClosedN := (htypeT.closedN' c.Ewf.orderedStrong.closed trivial).1
+  have htc : w.type'.ClosedN := (htypeT.closedN' c.Ewf.ordered.closed trivial).1
   have htw {Γ} : c.venv.HasType c.lparams.length Γ w.type' vexpr(Bool → Prop → Prop) :=
     .weak0 c.Ewf htypeT
   have htypeTr {Δ} : TrExprS c.venv c.lparams Δ Reflects.type w.type' :=
@@ -1198,7 +1198,7 @@ theorem Reflects.checkNatDITE.WF {c : VContext} {s : State} {fail : ∀ {α}, M 
   have hnil' : c.vlctx.toCtx = [] := by rw [hnil]; rfl
   have htypeT : c.venv.HasType c.lparams.length [] w.type' vexpr(Bool → Prop → Prop) :=
     hnil' ▸ w.typeT
-  have htc : w.type'.ClosedN := (htypeT.closedN' c.Ewf.orderedStrong.closed trivial).1
+  have htc : w.type'.ClosedN := (htypeT.closedN' c.Ewf.ordered.closed trivial).1
   have htw {Γ} : c.venv.HasType c.lparams.length Γ w.type' vexpr(Bool → Prop → Prop) :=
     .weak0 c.Ewf htypeT
   have htypeTr {Δ} : TrExprS c.venv c.lparams Δ Reflects.type w.type' :=
@@ -1487,7 +1487,7 @@ theorem Condition.WF.reflect_dite {prop dec asBool proof : Expr}
   have htypeC : w.type'.ClosedN := by
     have h : c.venv.HasType .. := w.typeT
     rw [hnil] at h
-    exact (h.closedN' c.Ewf.orderedStrong.closed trivial).1
+    exact (h.closedN' c.Ewf.ordered.closed trivial).1
   -- the consumer's condition agrees with the one built from the pieces
   have hpropApp : (c.withMLC m).TrExprS (mkAppN prop args) ((prop'.app x).app y) := by
     generalize hal : args.toList = al at hargs
@@ -1557,14 +1557,6 @@ theorem Condition.WF.reflect_dite {prop dec asBool proof : Expr}
     .cons hP <| .cons hdecApp <| .cons (.lam ⟨_, hPT⟩ hP ht) <|
     .cons (.lam ⟨_, hNotP⟩ (.app hNotT hPT hNotTr hP) he) .nil) ⟨_, hd5⟩
 
-/-- The gadget `Condition.check` builds, once everything in it is translated. -/
-def Condition.check.gadgetV (type' toDec' prop' asBool' proof' : VExpr) : VExpr :=
-  VExpr.lams [.nat, .nat]
-    ((VExpr.lams [.sort .zero, .bool, (type'.app (.bvar 0)).app (.bvar 1)]
-        (((toDec'.app (.bvar 2)).app (.bvar 1)).app (.bvar 0))).appN
-      [(prop'.app (.bvar 1)).app (.bvar 0), (asBool'.app (.bvar 1)).app (.bvar 0),
-        (proof'.app (.bvar 1)).app (.bvar 0)])
-
 /-- Substituting a closed inhabitant for the outermost of the bound-variable binders a closed term
 is translated under: the term is left alone, and its translation is instantiated. This is how a
 closed piece read under the gadget's binders is brought down to `[]` -- the binders are inhabited
@@ -1580,7 +1572,7 @@ theorem TrExprS.peel_outer {env : VEnv} {Us : List Name} {x e₀ : Expr} {u e₀
 /-- The gadget `Condition.check` builds, once everything in it is translated. -/
 def Condition.check.gadgetV (type' toDec' prop' asBool' proof' : VExpr) : VExpr :=
   VExpr.lams [.nat, .nat]
-    ((VExpr.lams [.sort .zero, .bool, (type'.app (.bvar 1)).app (.bvar 0)]
+    ((VExpr.lams [.sort .zero, .bool, (type'.app (.bvar 0)).app (.bvar 1)]
         (((toDec'.app (.bvar 2)).app (.bvar 1)).app (.bvar 0))).appN
       [(prop'.app (.bvar 1)).app (.bvar 0), (asBool'.app (.bvar 1)).app (.bvar 0),
         (proof'.app (.bvar 1)).app (.bvar 0)])
@@ -1761,7 +1753,7 @@ theorem Condition.check.gadget_pieces {c : VContext} {prop asBool proof : Expr}
       vexpr(Bool → Prop → Prop) := by
     have h : c.venv.HasType c.lparams.length c.vlctx.toCtx w.type' _ := w.typeT
     rw [show c.vlctx.toCtx = [] from by rw [hnil]; rfl] at h; exact h
-  have htypeC : w.type'.ClosedN := (htypeT.closedN' c.Ewf.orderedStrong.closed trivial).1
+  have htypeC : w.type'.ClosedN := (htypeT.closedN' c.Ewf.ordered.closed trivial).1
   -- A piece read under the gadget's two `Nat` binders: both are inhabited by `Nat.zero` at `[]`,
   -- and instantiating them leaves the closed piece alone, so its reading there is a `[]` reading.
   obtain ⟨hz, hzT⟩ := TrExprS.natZero (Us := c.lparams) (Δ := []) c.hasPrimitives hnat
@@ -2371,8 +2363,8 @@ theorem Condition.check.WF {c : VContext} {s : State} {cond : Condition}
         obtain ⟨rfl, -⟩ := h; obtain ⟨rfl, -⟩ := h'
         simp [VLevel.ofLevel] at h2
         cases h2; rfl
-      have hpropC : prop'.ClosedN := (hpropT'.closedN' c.Ewf.orderedStrong.closed trivial).1
-      have hdecC : dec'.ClosedN := ((hnil' ▸ hdecT).closedN' c.Ewf.orderedStrong.closed trivial).1
+      have hpropC : prop'.ClosedN := (hpropT'.closedN' c.Ewf.ordered.closed trivial).1
+      have hdecC : dec'.ClosedN := ((hnil' ▸ hdecT).closedN' c.Ewf.ordered.closed trivial).1
       split; · exact .throw
       refine .pure ⟨w, fun _ => ⟨?_, ?_⟩, fun h => absurd h ‹_›⟩
       intro m cwfm α t e args α' t' e' args' hα _ hαNat hargs hargsT ht htT he heT
@@ -2392,7 +2384,7 @@ theorem Condition.check.WF {c : VContext} {s : State} {cond : Condition}
           ((Expr.const ``Bool []).lam0 (mkApp2 ((Expr.const ``ite [.succ .zero]).app
             (.const ``Nat [])) (mkApp prop (.bvar 0)) (mkApp dec (.bvar 0)))) nite' :=
         TrExprS.of_nil c.Ewf m.noBV cwfm.wf.tr.wf
-          (hniteT'.closedN' c.Ewf.orderedStrong.closed trivial).1 (by rw [← hnil]; exact hniteTr)
+          (hniteT'.closedN' c.Ewf.ordered.closed trivial).1 (by rw [← hnil]; exact hniteTr)
       have hniteTM : (c.withMLC m).HasType nite'
           (.forallE .bool (.forallE .nat (.forallE .nat .nat))) := hniteT'.weak0 c.Ewf.orderedStrong
       obtain ⟨ty', body', rfl, -, htyTr, hbodyTr⟩ :
@@ -2543,7 +2535,7 @@ theorem Condition.check.WF {c : VContext} {s : State} {cond : Condition}
       TrExprS.of_nil_any c.Ewf (by rw [← hnil]; exact hdecTr)
     have hclosed {v A : VExpr} (h : c.venv.HasType c.lparams.length c.vlctx.toCtx v A) :
         v.ClosedN := by
-      rw [hnil'] at h; exact (h.closedN' c.Ewf.orderedStrong.closed trivial).1
+      rw [hnil'] at h; exact (h.closedN' c.Ewf.ordered.closed trivial).1
     have hdecC := hclosed hdecT
     -- the pieces' types and the gadget's equation, at a consumer's own arguments
     have H (E : c.Ext) ⦃Γ : List VExpr⦄ (hΓ : OnCtx Γ (E.venv.IsType c.lparams.length))
