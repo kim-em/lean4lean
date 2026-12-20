@@ -137,7 +137,7 @@ end
 /-- Resolve lookups and bindings along the telescope contexts: rewrite with the `L*_find`
 ladder, decide the fvar comparisons, and unfold the binder construction. -/
 macro "quot_simp" : tactic => `(tactic|
-  simp +decide only [List.foldr, LocalContext.mkBindingList1,
+  simp +decide only [List.foldr, LocalContext.mkBindingList1, Expr.abstractN_nil,
     L1_find, L2_find, L3_find, L2'_find, L3'_find, L4_find, L5_find, L6_find, L4i_find, L5i_find,
     ↓reduceIte, Expr.abstractList, Expr.abstract1, Expr.arrow, Expr.prop, mkApp2, mkApp3, mkApp,
     Nat.zero_add, Nat.reduceAdd])

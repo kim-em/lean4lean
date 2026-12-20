@@ -110,7 +110,7 @@ theorem _root_.Lean4Lean.FVarsIn.abstractN_of {P : FVarId → Prop} {xs : List F
     split
     · trivial
     · rename_i hnone
-      exact h.resolve_left (Expr.lastRevIdx?_eq_none_iff.1 hnone)
+      exact h.resolve_left (Expr.lastRevIdx?_eq_none_iff.1 ((Expr.idxOf?_reverse_eq_lastRevIdx? ..).symm.trans hnone))
   | .sort _, _, h => h
   | .const _ _, _, h => h
   | .lit _, _, h => h
