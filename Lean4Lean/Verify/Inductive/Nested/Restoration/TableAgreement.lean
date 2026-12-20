@@ -472,12 +472,21 @@ theorem abstractN_getAppFn_const {xs : List FVarId} {name : Name} {lvls : List L
 theorem AuxiliaryContainerApp.reopen {result : Lean4Lean.ElimNestedInductive.Result}
     {nested : Expr} {name : Name} {lvls : List Level} {Ys : List Expr}
     (h : nested.abstract result.params = Expr.mkAppList (.const name lvls) Ys)
-    (As : Array Expr) :
+    {As : Array Expr} (hAs : ∀ a ∈ As.toList, ∃ fv, a = .fvar fv) :
     (nested.abstract result.params).instantiateRev As =
       Expr.mkAppList (.const name lvls) (Ys.map (·.instantiateRevList As.toList 0)) := by
-  rw [h, Expr.instantiateRev_eq_instantiateList, Expr.instantiateList_reverse,
-    instantiateRevList_mkAppList,
+  rw [h, Expr.instantiateRev_eq_instantiateList (fun a ha => by
+      obtain ⟨fv, rfl⟩ := hAs a (by simpa using ha); rfl),
+    Expr.instantiateList_reverse, instantiateRevList_mkAppList,
     instantiateRevList_closed rfl]
+
+theorem AuxiliaryContainerApp.reopen_getAppFn {result : Lean4Lean.ElimNestedInductive.Result}
+    {nested : Expr} {name : Name} {lvls : List Level} {Ys : List Expr}
+    (h : nested.abstract result.params = Expr.mkAppList (.const name lvls) Ys)
+    (As : Array Expr) :
+    ((nested.abstract result.params).instantiateRev As).getAppFn = .const name lvls := by
+  rw [h, Expr.instantiateRev_eq, Expr.instantiateN_eq]
+  exact Expr.getAppFn_instantiateN_of_const (by simp [Expr.getAppFn_mkAppList_const])
 
 theorem getNestedIfAuxCtor_eq_some {result : Lean4Lean.ElimNestedInductive.Result}
     {env : Environment} {c : Name} {nested : Expr} {auxI : Name}
@@ -560,7 +569,7 @@ theorem RestorationTablesAgree.agreement {decl : VInductDecl}
         rw [← hind] at hn
         rw [getNestedIfAuxCtor_of hc hn] at hnone
         obtain ⟨_, _, _, _, _, _, _, _, hab, _⟩ := D.familyKey _ nested hn
-        simp only [AuxiliaryContainerApp.reopen hab, Expr.getAppFn_mkAppList_const] at hnone
+        simp only [AuxiliaryContainerApp.reopen_getAppFn hab] at hnone
         cases hnone
   · intro As c H hH
     unfold restoreHead at hH
@@ -577,7 +586,7 @@ theorem RestorationTablesAgree.agreement {decl : VInductDecl}
       refine ⟨_, InductiveSignature.Restoration.find?_of_nodup hheadsNodup hmem, D.nparams,
         fun levels hlevels => ⟨hlevelsLength levels hlevels, ?_⟩⟩
       intro Δ params v hAs hsize hTr hv
-      rw [AuxiliaryContainerApp.reopen hab] at hv
+      rw [AuxiliaryContainerApp.reopen hab hAs] at hv
       exact AuxiliaryContainerApp.reopenedTranslation hdom hlvls hYs hlevels hAs hsize hTr _ hv
     | none =>
       rw [hfind] at hH
@@ -590,7 +599,7 @@ theorem RestorationTablesAgree.agreement {decl : VInductDecl}
         obtain ⟨a, ha, hauxEq, envS, domains, lvls, Ys, hdom, hab, hlvls, hYs⟩ :=
           D.familyKey _ nested hn
         obtain ⟨ctor, hctor, rfl⟩ := D.ctorLookup c info hc a ha hauxEq.symm
-        simp only [AuxiliaryContainerApp.reopen hab, Expr.getAppFn_mkAppList_const,
+        simp only [AuxiliaryContainerApp.reopen_getAppFn hab,
           Option.some.injEq] at hH
         subst hH
         have hmem : InductiveSignature.HeadSpecialization.mk (a.constructorName ctor)
@@ -601,7 +610,8 @@ theorem RestorationTablesAgree.agreement {decl : VInductDecl}
         refine ⟨_, InductiveSignature.Restoration.find?_of_nodup hheadsNodup hmem, D.nparams,
           fun levels hlevels => ⟨hlevelsLength levels hlevels, ?_⟩⟩
         intro Δ params v hAs hsize hTr hv
-        rw [Expr.getAppArgs_eq, Expr.getAppArgsList_mkAppList_const,
+        rw [Expr.getAppArgs_eq, AuxiliaryContainerApp.reopen hab hAs,
+          Expr.getAppArgsList_mkAppList_const,
           Expr.mkAppN_eq_mkAppList, ← hauxEq, hrename a ha ctor hctor] at hv
         exact AuxiliaryContainerApp.reopenedTranslation hdom hlvls hYs hlevels hAs hsize hTr _
           (by simpa using hv)
@@ -1870,7 +1880,7 @@ theorem RestorationTablesAgree.restoreHead_closed {decl : VInductDecl}
     cases hH
     obtain ⟨a, _, _, envS, domains, lvls, Ys, hdom, hab, _, hYs⟩ :=
       D.familyKey _ nested hfind
-    rw [AuxiliaryContainerApp.reopen hab, Closed.mkAppList_iff]
+    rw [AuxiliaryContainerApp.reopen hab hAs, Closed.mkAppList_iff]
     exact ⟨trivial, fun Y hY => by
       rcases List.mem_map.mp hY with ⟨Y', hY', rfl⟩
       exact AuxiliaryContainerApp.reopen_closed hdom hYs hAs hsize Y' hY'⟩
@@ -1884,7 +1894,7 @@ theorem RestorationTablesAgree.restoreHead_closed {decl : VInductDecl}
       obtain ⟨info, _, hn, rfl⟩ := getNestedIfAuxCtor_eq_some hget
       obtain ⟨a, _, _, envS, domains, lvls, Ys, hdom, hab, _, hYs⟩ :=
         D.familyKey _ nested hn
-      simp only [AuxiliaryContainerApp.reopen hab, Expr.getAppFn_mkAppList_const,
+      simp only [AuxiliaryContainerApp.reopen hab hAs, Expr.getAppFn_mkAppList_const,
         Option.some.injEq] at hH
       subst hH
       rw [Expr.getAppArgs_eq, Expr.getAppArgsList_mkAppList_const,
