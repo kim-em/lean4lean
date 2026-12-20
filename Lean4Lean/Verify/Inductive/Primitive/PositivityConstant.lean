@@ -18,7 +18,7 @@ theorem whnf'_loop_const_noDelta {n : Name} {us : List Level} {m : Methods} {ctx
   | succ fuel =>
     have hnargs : (Expr.const n us).getAppNumArgs = 0 := rfl
     unfold Inner.whnf'.loop at h
-    simp only [Inner.whnfCore', Inner.reduceNative, Inner.reduceNat,
+    simp only [Inner.whnfCore', Inner.reduceNat,
       Inner.unfoldDefinition, Inner.unfoldDefinitionCore, Expr.isApp] at h
     simp [bind, ReaderT.bind, StateT.bind, Except.bind, getEnv, pure, ReaderT.pure,
       StateT.pure, Except.pure, liftM, monadLift, MonadLift.monadLift, read, MonadReader.read,

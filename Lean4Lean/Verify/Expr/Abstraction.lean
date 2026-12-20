@@ -368,8 +368,8 @@ theorem Expr.liftLooseBVars'_abstractList_add
         rw [show (Expr.bvar (cutoff + n)).liftLooseBVars' start amount =
               .bvar ((cutoff + amount) + n) by
             simp [Expr.liftLooseBVars', hge]; omega,
-          Expr.abstractList_bvar_ge,
-          Expr.abstractList_bvar_ge]
+          Expr.abstractList_bvar_add,
+          Expr.abstractList_bvar_add]
         simp [Expr.liftLooseBVars', hgeAbstract]
         omega
   | fvar fv =>
@@ -435,7 +435,7 @@ theorem Expr.closed_of_abstractList
     by_cases hi : i < depth
     · exact hi
     · have heq : i = depth + (i - depth) := by omega
-      rw [heq, Expr.abstractList_bvar_ge] at Hclosed
+      rw [heq, Expr.abstractList_bvar_add] at Hclosed
       simpa only [Closed] using (show i < depth from by
         simp only [Closed] at Hclosed
         omega)
@@ -555,7 +555,7 @@ theorem Expr.reopenFVarsAt_bvar
     exact Expr.instantiateRevList_bvar_fvars_lt restoreFvars i k hi
   · obtain ⟨n, rfl⟩ : ∃ n, i = k + n := by
       exact ⟨i - k, by omega⟩
-    rw [Expr.abstractList_bvar_ge]
+    rw [Expr.abstractList_bvar_add]
     rw [← hsize]
     exact Expr.instantiateRevList_bvar_fvars_ge restoreFvars k n
 

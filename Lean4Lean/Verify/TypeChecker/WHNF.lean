@@ -180,6 +180,11 @@ theorem whnfCore'.WF_all {c : VContext} {s : State} (he : c.TrExprS e e') :
       have := h2.rebuild_mkAppRevList c.Ewf c.Δwf stk.tr <|
         e.mkAppRevList_getAppArgsRevList ▸ he
       have ⟨_, a1, a2⟩ := this.beta c.Ewf c.Δwf br
+      have hl₂ : ∀ a ∈ l₂, a.looseBVarRange' = 0 := by
+        have := h5 ▸ (c.mlctx.noBV ▸ he.closed).getAppArgsRevList
+        simp [or_imp, forall_and] at this
+        exact fun a ha => (this.2 a ha).looseBVarRange_zero
+      rw [Expr.instantiateN_eq_instantiateList hl₂]
       refine ((whnfCore.WF_below a1).and (whnfCore.WF_paramUniform a1 hs)).bind
         fun _ s₂ le₂ ⟨⟨b1, bl, b2⟩, bh⟩ => ?_
       have hb := e.mkAppRevList_getAppArgsRevList ▸ h1.mkAppRevList
@@ -294,13 +299,10 @@ theorem whnf'.WF_all {c : VContext} {s : State} (he : c.TrExprS e e') :
       ((c.FVarsBelow e e₁ ∧ c.TrExpr e₁ e' ∧ (∀ A B, e' = .forallE A B → c.TrExprS e₁ e')) ∧
       c.LevelsBelow e e₁) ∧ c.ParamUniformBelow pfx e e₁ := by
     induction n generalizing s e e' with | zero => exact .throw | succ n ih => ?_
-    refine .getEnv <| (whnfCore'.WF_all he).bind
+    refine (whnfCore'.WF_all he).bind
       fun e₁ s₁ le₁ ⟨⟨⟨h1, ⟨_, he₁, eq⟩, hs'⟩, hl1⟩, hh1⟩ => ?_
     rw [hs] at hh1
-    have hs₁ := State.LE.namePrefix_eq hs le₁
-    refine (M.WF.liftExcept reduceNative.WF).lift.bind fun _ _ le₂ h3 => ?_
-    have hs₂ := State.LE.namePrefix_eq hs₁ le₂
-    split <;> [cases h3 _ rfl; skip]
+    have hs₂ := State.LE.namePrefix_eq hs le₁
     by_cases hf : ∃ A B, e' = .forallE A B
     · obtain ⟨A, B, rfl⟩ := hf
       have hs' := hs' _ _ rfl

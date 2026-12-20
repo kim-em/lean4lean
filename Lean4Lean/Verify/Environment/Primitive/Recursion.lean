@@ -97,7 +97,7 @@ theorem ProbeBundle.applied (P : ProbeBundle c)
   -- binder is what the instantiation consumes
   have hres := VEnv.HasType.app hFTw hargT
   simp only [VExpr.inst, ← VExpr.lift_liftN', VExpr.inst_liftN, liftVar_zero] at hres
-  simp only [VExpr.instVar, Nat.lt_irrefl, if_false, if_true, VExpr.liftN_zero] at hres
+  simp only [VExpr.instVar, Nat.lt_irrefl, ite_false, ite_true, VExpr.liftN_zero] at hres
   exact ⟨.app hdomTw hargT (P.hdom.weakFV c.Ewf W hΔ) harg,
     ⟨_, .app hdomTw hargT⟩,
     .app hFTw hargT (P.hF.weakFV c.Ewf W hΔ) harg, _, hres⟩
@@ -992,14 +992,14 @@ theorem unfoldNatWellFounded.WF' {c : VContext} {m₀ : MLCtx} [c.MLCWF m₀] {s
     have hfvs : fvs = ⟨List.map Expr.fvar (m'.fvarRevList n hn).reverse⟩ := by
       have := congrArg List.reverse harr; simp at this
       exact Array.toList_inj.1 (by simpa using this)
-    have hFc : F.looseBVarRange' = 0 := (m'.noBV ▸ hFF.closed).looseBVarRange_zero
-    have hndF : ((m'.fvarRevList n hn).reverse).Nodup :=
-      List.nodup_reverse.2 (‹c.MLCWF m'›.wf.fvarRevList_nodup n hn)
+    have habs := Expr.abstract_eq_of_closed
+      (List.nodup_reverse.2 (‹c.MLCWF m'›.wf.fvarRevList_nodup n hn))
+      (m'.noBV ▸ hFF.closed : Closed F).looseBVarRange_zero
     have hFlb : (F.abstractList (m'.fvarRevList n hn).reverse).looseBVarRange' = 0 := by
-      simp only [Fa, hfvs, Expr.abstract_eq_of_closed _ _ hndF hFc] at hF
+      simp only [Fa, hfvs, habs] at hF
       simpa [Expr.hasLooseBVars] using hF
     have hFaF : Fa = F := by
-      simp only [Fa, hfvs, Expr.abstract_eq_of_closed _ _ hndF hFc]
+      simp only [Fa, hfvs, habs]
       exact Expr.abstractList_eq_self (Nat.le_of_eq hFlb)
     obtain ⟨Fv, hFaS⟩ : ∃ Fv, (c.withMLC m').TrExprS Fa Fv := ⟨_, hFaF ▸ hFF⟩
     -- and the same guard read on the variables rather than the term: `F` mentions none of the

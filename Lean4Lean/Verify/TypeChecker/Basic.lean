@@ -847,6 +847,9 @@ theorem M.WF.liftExcept {c : VContext} {s : State} {x : Except Exception α} {Q}
   cases x <;> cases eq
   exact ⟨s, rfl, .rfl, wf, h _ rfl⟩
 
+theorem M.WF.read {c : VContext} {s : State} {f : Context → M α} {Q}
+    (H : M.WF c s (f c.toContext) Q) : (read >>= f).WF c s Q := H
+
 theorem M.WF.lift {c : VContext} {s : State} {x : M α} {Q} (h : x.WF c s Q) :
     RecM.WF c s x Q := fun _ _ => h
 
@@ -1813,7 +1816,7 @@ inductive MLCtx.PartialForall : MLCtx → Nat → List FVarId → Expr → Prop 
 theorem MLCtx.PartialForall.full : MLCtx.PartialForall c n (c.fvarRevList n hn) e := by
   induction n generalizing c e with
   | zero => exact .nil
-  | succ n ih => match c with | .vlam .. | .vlet .. => constructor; apply ih
+  | succ n ih => match c with | .vlam .. | .vlet .. => constructor!; apply ih
 
 theorem MLCtx.PartialForall.sublist (H : MLCtx.PartialForall c n l e) : l <+ c.vlctx.fvars := by
   induction H with

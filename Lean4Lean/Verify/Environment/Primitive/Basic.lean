@@ -485,7 +485,7 @@ theorem OnCtx.append_right {env : VEnv} {U} (henv : env.OrderedStrong) :
 
 /-- The closing a telescope's arguments define. `lams_appN` builds this on the way to its beta
 equation; pulled out, it is what lets an equation checked *under* a telescope of binders be closed
-off at arguments for them -- which is how the reflection's checks reach their consumers. -/
+off at arguments for them -- which is how the `Reflects` checks reach their consumers. -/
 theorem VExpr.ArgsTyped.substEq {env : VEnv} {U} {Γ₀ : List VExpr} :
     ∀ {As : List VExpr} {Γ σ vs}, OnCtx (As.reverse ++ Γ) (env.IsType U) →
       VEnv.Ctx.SubstEq env U Γ₀ σ σ Γ → VExpr.ArgsTyped env U Γ₀ As σ vs →
@@ -906,12 +906,15 @@ theorem lambdaTelescope.loop.WF {c : VContext} {α} {k : Array Expr → Expr →
     {As} (hinv : lambdaTelescope.Inv c m₀ m arr n hn As e₀' e')
     (hs : s₀ ≤ s) (he : (c.withMLC m).TrExprS (Expr.instantiateList e arr.toList.reverse) e') :
     (lambdaTelescope.loop k arr e).WF (c.withMLC m) s Q := by
+  have harrc a (ha : a ∈ arr) : a.looseBVarRange' = 0 := by
+    have : a ∈ arr.toList.reverse := by simpa using ha
+    obtain ⟨_, _, rfl⟩ := List.mem_map.1 (harr ▸ this); rfl
   unfold lambdaTelescope.loop; split
   · rename_i body _
     revert hinv
     let .lam (ty' := domv) (body' := body') domty hdom hbody := Expr.instantiateList_lam ▸ he
     intro hinv
-    rw [Expr.instantiateRev_eq_instantiateList]
+    rw [Expr.instantiateRev_eq_instantiateList harrc]
     refine M.WF.withLocalDecl hdom domty hs fun fv cwf' s' hs' _ => ?_
     have hinst : Expr.instantiateList body ((arr.push (Expr.fvar fv)).toList.reverse)
         = (Expr.instantiateList body arr.toList.reverse 1).instantiate1' (.fvar fv) := by
@@ -943,7 +946,7 @@ theorem lambdaTelescope.loop.WF {c : VContext} {α} {k : Array Expr → Expr →
         h.weakFV c.Ewf.orderedStrong (.skip_fvar _ _ .refl) cwf'.wf.tr.wf)
     · exact hinv.lams
     · rw [hinst]; exact hbody.inst_fvar c.Ewf.orderedStrong cwf'.wf.tr.wf
-  · simp only [Expr.instantiateRev_eq_instantiateList]
+  · simp only [Expr.instantiateRev_eq_instantiateList harrc]
     rename_i hne
     exact H _ _ hn hs hdrop harr he₀ hinv
       (by rw [harity, Expr.lambdaArity_eq_zero hne]; rfl) he
@@ -975,6 +978,14 @@ theorem lambdaTelescope.WF {c : VContext} {α} {k : Array Expr → Expr → M α
     (lambdaTelescope e k).WF (c.withMLC m) s Q :=
   lambdaTelescope.loop.WF H hQ e #[] m s e' (n := 0) (Nat.zero_le _) (by simp) rfl (by simp) (by simp)
     (As := []) ⟨rfl, by simp, .refl, by simp, rfl⟩ .rfl he
+
+theorem TrExprS.eraseMData {env : VEnv} {Us : List Name} {Δ : VLCtx} {e : Expr} {e' : VExpr}
+    (H : TrExprS env Us Δ e e') : TrExprS env Us Δ (Primitive.eraseMData e) e' := by
+  induction e generalizing Δ e' with
+  | forallE n d b bi _ ihb =>
+    cases H with
+    | forallE h1 h2 hd hb => exact .forallE h1 h2 hd.consumeMData (ihb hb)
+  | _ => simpa [Primitive.eraseMData] using H
 
 namespace Primitive
 
@@ -1160,9 +1171,9 @@ def bitwiseTy (hnat : c.venv.contains ``Nat) (hb : c.venv.contains ``Bool) :
 /-- The checked type pins `ci'.type` for `Nat.bitwise`, as `mkTyEq` does for the arrows. -/
 theorem Data.mkTyEqBitwise (P : Data v ci' c) (hnat : c.venv.contains ``Nat)
     (hb : c.venv.contains ``Bool)
-    (h2 : v.type == q((Bool → Bool → Bool) → Nat → Nat → Nat)) :
+    (h2 : eraseMData v.type == q((Bool → Bool → Bool) → Nat → Nat → Nat)) :
     ci'.type = .forallE .boolOp2 .natOp2 :=
-  (P.htype.eqv h2).unique (bitwiseTy hnat hb).trS
+  (P.htype.eraseMData.eqv h2).unique (bitwiseTy hnat hb).trS
 
 /-- The definition's value as a bundle, at whatever local context the probes have built up. -/
 def Data.hv (P : Data v ci' c) {T} (eq : ci'.type = T) (m : MLCtx) [cwf : c.MLCWF m] :
@@ -1174,20 +1185,20 @@ checker compared against, and `unique` quotes determinism against the arrow `nat
 Generic in the codomain, so `Nat.beq`/`Nat.ble` pass a `Bool` bundle instead. -/
 theorem Data.mkTyEq (P : Data v ci' c) (hnat : c.venv.contains ``Nat) {codSrc : Expr}
     (hcod : TrTy c.venv c.lparams [(none, .vlam .nat), (none, .vlam .nat)] codSrc)
-    {n₁ n₂ : Name} {d₁ d₂ : MData} {bi₁ bi₂ : BinderInfo}
-    (h2 : v.type == Expr.forallE n₁ (.mdata d₁ q(Nat))
-      (.forallE n₂ (.mdata d₂ q(Nat)) codSrc bi₂) bi₁) :
+    {n₁ n₂ : Name} {bi₁ bi₂ : BinderInfo}
+    (h2 : eraseMData v.type == Expr.forallE n₁ q(Nat)
+      (.forallE n₂ q(Nat) codSrc bi₂) bi₁) :
     ci'.type = .forallE .nat (.forallE .nat hcod.tgt) :=
-  (P.htype.eqv h2).unique
+  (P.htype.eraseMData.eqv h2).unique
     (.natArrow2 c.Ewf.orderedStrong c.hasPrimitives hnat hcod)
 
 /-- The unary version, for `Nat.pred`. -/
 theorem Data.mkTyEq1 (P : Data v ci' c) (hnat : c.venv.contains ``Nat) {codSrc : Expr}
     (hcod : TrTy c.venv c.lparams [(none, .vlam .nat)] codSrc)
-    {n₁ : Name} {d₁ : MData} {bi₁ : BinderInfo}
-    (h2 : v.type == Expr.forallE n₁ (.mdata d₁ q(Nat)) codSrc bi₁) :
+    {n₁ : Name} {bi₁ : BinderInfo}
+    (h2 : eraseMData v.type == Expr.forallE n₁ q(Nat) codSrc bi₁) :
     ci'.type = .forallE .nat hcod.tgt :=
-  (P.htype.eqv h2).unique
+  (P.htype.eraseMData.eqv h2).unique
     (.natArrow1 c.Ewf.orderedStrong c.hasPrimitives hnat hcod)
 
 theorem Data.uvars_eq (P : Data v ci' c) (hok' : v.safety = .safe ∧ v.levelParams = []) :

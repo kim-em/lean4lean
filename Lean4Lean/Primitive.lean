@@ -31,37 +31,33 @@ deriving instance ToExpr for Expr
 elab (name := microQq) "q(" e:term ")" : term =>
   return toExpr (← instantiateMVars (← Elab.Term.elabTerm e none))
 
-structure Reflection where
-  type : Expr
-  ofTrue : Expr
-  ofFalse : Expr
-  toDec : Expr
+/-! The relation the prelude's decision procedures carry: `Decidable` is a boolean `decide`
+together with `reflects_decide : Bool.Reflects decide p`, and a `reflectNatNat` condition's
+decision procedure is `Decidable.intro (asBool x y) (proof x y)`. `Bool.Reflects` is in the type
+of `Decidable`'s own field, so it is present wherever a decision procedure is. The checks below
+speak about it through the two constants themselves: `type` is `Bool.Reflects` and `toDec` is
+`Decidable.intro`. `check` pins down `type` the way the `Not` it mentions is pinned down, by its
+type, and also by how it unfolds at the two literals: evidence for `true` is a proof of `p` and
+evidence for `false` a proof of `¬p`, which is what lets `dite` hand it to its branches as it
+is. -/
 
-def Reflection.defn₁ : Reflection where
-  type := q(fun p b => ∀ {q : Prop}, ((b = true → p) → (¬b = true → ¬p) → q) → q)
-  ofTrue := q(fun p (H : ∀ {q : Prop}, ((true = true → p) → (¬true = true → ¬p) → q) → q) =>
-    H fun h _ => h rfl)
-  ofFalse := q(fun p (H : ∀ {q : Prop}, ((false = true → p) → (¬false = true → ¬p) → q) → q) =>
-    H fun _ h => h Bool.noConfusion)
-  toDec := q(fun p b (H : ∀ {q : Prop}, ((b = true → p) → (¬b = true → ¬p) → q) → q) =>
-    if h : b = true then isTrue (H fun h' _ => h' h) else isFalse (H fun _ h' => h' h))
+namespace Reflects
 
-def Reflection.defn₂ : Reflection where
-  type := q(fun p b => ∀ {q : Prop}, ((b = true → p) → (b = false → ¬p) → q) → q)
-  ofTrue := q(fun p (H : ∀ {q : Prop}, ((true = true → p) → (true = false → ¬p) → q) → q) =>
-    H fun h _ => h rfl)
-  ofFalse := q(fun p (H : ∀ {q : Prop}, ((false = true → p) → (false = false → ¬p) → q) → q) =>
-    H fun _ h => h rfl)
-  toDec := q(fun p b (H : ∀ {q : Prop}, ((b = true → p) → (b = false → ¬p) → q) → q) =>
-    b.casesOn (motive := fun b' => b = b' → Decidable p)
-      (fun h => isFalse (H fun _ h' => h' h)) (fun h => isTrue (H fun h' _ => h' h)) rfl)
+def type : Expr := q(Bool.Reflects)
+def toDec : Expr := q(@Decidable.intro)
 
-def Reflection.check (r : Reflection) (fail : ∀ {α}, M α) : M Unit := do
-  unless ← isDefEq (← checkType r.type) q(Prop → Bool → Prop) do fail
+def check (fail : ∀ {α}, M α) : M Unit := do
+  unless ← isDefEq (← checkType type) q(Bool → Prop → Prop) do fail
+  unless ← isDefEq (← checkType q(Not)) q(Prop → Prop) do fail
+  withLocalDecl `p .default q(Prop) fun p => do
+    unless ← isDefEq (mkApp2 type q(true) p) p do fail
+    unless ← isDefEq (mkApp2 type q(false) p) (mkApp q(Not) p) do fail
+
+end Reflects
 
 inductive ConditionImpl where
   | bool
-  | reflectNatNat (asBool : Expr) (reflect : Reflection) (proof : Expr)
+  | reflectNatNat (asBool : Expr) (proof : Expr)
 
 structure Condition where
   prop : Expr
@@ -73,81 +69,74 @@ def Condition.natLE : Condition where
   dec := q(Nat.decLe)
   impl := .reflectNatNat
     (asBool := q(Nat.ble))
-    (reflect := .defn₁)
-    (proof := q(fun n m {q : Prop} (H : _ → _ → q) =>
-      H (@Nat.le_of_ble_eq_true n m) (@Nat.not_le_of_not_ble_eq_true n m)))
+    (proof := q(fun n m => (Nat.decLe n m).reflects_decide))
 
 def Condition.natEq : Condition where
   prop := q(@Eq Nat)
   dec := q(Nat.decEq)
   impl := .reflectNatNat
     (asBool := q(Nat.beq))
-    (reflect := .defn₂)
-    (proof := q(fun n m {q : Prop} (H : _ → _ → q) =>
-      H (@Nat.eq_of_beq_eq_true n m) (@Nat.ne_of_beq_eq_false n m)))
+    (proof := q(fun n m => (Nat.decEq n m).reflects_decide))
 
 def Condition.bool : Condition where
   prop := q(fun x : Bool => x = true)
   dec := q(fun x => Bool.decEq x true)
   impl := .bool
 
-def Reflection.ite (r : Reflection) : Expr :=
-  .lam0 q(Prop) <| .lam0 q(Bool) <| .lam0 (mkApp2 r.type (.bvar 1) (.bvar 0)) <|
-    .lam0 q(Type) <| mkApp3 q(@_root_.ite.{1}) (.bvar 0) (.bvar 3)
-      (mkApp3 r.toDec (.bvar 3) (.bvar 2) (.bvar 1))
-
-def Reflection.natDITE (r : Reflection) : Expr :=
-  .lam0 q(Prop) <| .lam0 q(Bool) <| .lam0 (mkApp2 r.type (.bvar 1) (.bvar 0)) <|
-    mkApp2 q(@dite Nat) (.bvar 2) (mkApp3 r.toDec (.bvar 2) (.bvar 1) (.bvar 0))
-
-def Reflection.checkITE (r : Reflection) (fail : ∀ {α}, M α) : M Unit := do
-  unless ← isDefEq (← checkType r.ite) (.arrow q(Prop) <| .arrow q(Bool) <|
-    .arrow (mkApp2 r.type (.bvar 1) (.bvar 0)) q(∀ α : Type, α → α → α)) do fail
+/-- `ite` and `dite` on the decision `toDec` makes, checked directly under binders for the
+proposition, the evidence and the branches: at any boolean the conditional has the type it should,
+and at the two literals it takes the matching branch (`dite` hands it the evidence, which
+`check` made a proof of `p` or `¬p`). -/
+def Reflects.checkITE (fail : ∀ {α}, M α) : M Unit := do
   withLocalDecl `p .default q(Prop) fun p => do
-  withLocalDecl `H .default (mkApp2 r.type p q(true)) fun H => do
-    unless ← isDefEq (mkApp3 r.ite p q(true) H) q(fun α : Type => fun a _ : α => a) do fail
-  withLocalDecl `H .default (mkApp2 r.type p q(false)) fun H => do
-    unless ← isDefEq (mkApp3 r.ite p q(false) H) q(fun α : Type => fun _ a : α => a) do fail
+  withLocalDecl `α .default q(Type) fun α => do
+  let ite b H := mkApp3 q(@ite.{1}) α p (mkApp3 toDec p b H)
+  withLocalDecl `b .default q(Bool) fun b =>
+    withLocalDecl `H .default (mkApp2 Reflects.type b p) fun H => do
+      unless ← isDefEq (← checkType (ite b H)) (.arrow α (.arrow α α)) do fail
+  withLocalDecl `t .default α fun t => do
+  withLocalDecl `e .default α fun e => do
+  withLocalDecl `H .default (mkApp2 Reflects.type q(true) p) fun H => do
+    unless ← isDefEq (mkApp2 (ite q(true) H) t e) t do fail
+  withLocalDecl `H .default (mkApp2 Reflects.type q(false) p) fun H => do
+    unless ← isDefEq (mkApp2 (ite q(false) H) t e) e do fail
 
-def Reflection.checkNatDITE (r : Reflection) (fail : ∀ {α}, M α) : M Unit := do
-  unless ← isDefEq (← checkType q(Not)) q(Prop → Prop) do fail
-  unless ← isDefEq (← checkType r.natDITE) (.arrow q(Prop) <| .arrow q(Bool) <|
-    .arrow (mkApp2 r.type (.bvar 1) (.bvar 0)) <|
-    .arrow (.arrow (.bvar 2) q(Nat)) <| .arrow (.arrow (mkApp q(Not) (.bvar 3)) q(Nat)) <|
-    q(Nat)) do fail
-  unless ← isDefEq (← checkType r.ofTrue) (.arrow q(Prop) <|
-    .arrow (mkApp2 r.type (.bvar 0) q(true)) (.bvar 1)) do fail
-  unless ← isDefEq (← checkType r.ofFalse) (.arrow q(Prop) <|
-    .arrow (mkApp2 r.type (.bvar 0) q(false)) (mkApp q(Not) (.bvar 1))) do fail
+@[inherit_doc Reflects.checkITE]
+def Reflects.checkNatDITE (fail : ∀ {α}, M α) : M Unit := do
   withLocalDecl `p .default q(Prop) fun p => do
+  let dite bb H := mkApp2 q(@dite Nat) p (mkApp3 toDec p bb H)
+  withLocalDecl `bb .default q(Bool) fun bb =>
+    withLocalDecl `H .default (mkApp2 Reflects.type bb p) fun H => do
+      unless ← isDefEq (← checkType (dite bb H))
+        (.arrow (.arrow p q(Nat)) (.arrow (.arrow (mkApp q(Not) p) q(Nat)) q(Nat))) do fail
   withLocalDecl `a .default (.arrow p q(Nat)) fun a => do
   withLocalDecl `b .default (.arrow (mkApp q(Not) p) q(Nat)) fun b => do
-  withLocalDecl `H .default (mkApp2 r.type p q(true)) fun H => do
-    unless ← isDefEq (mkApp5 r.natDITE p q(true) H a b) (mkApp a (mkApp2 r.ofTrue p H)) do fail
-  withLocalDecl `H .default (mkApp2 r.type p q(false)) fun H => do
-    unless ← isDefEq (mkApp5 r.natDITE p q(false) H a b) (mkApp b (mkApp2 r.ofFalse p H)) do fail
+  withLocalDecl `H .default (mkApp2 Reflects.type q(true) p) fun H => do
+    unless ← isDefEq (mkApp2 (dite q(true) H) a b) (mkApp a H) do fail
+  withLocalDecl `H .default (mkApp2 Reflects.type q(false) p) fun H => do
+    unless ← isDefEq (mkApp2 (dite q(false) H) a b) (mkApp b H) do fail
 
 def Condition.check (cond : Condition) (fail : ∀ {α}, M α)
     (ite := false) (dite := false) : M Unit := do
   _ ← checkType cond.dec
   match cond.impl with
-  | .reflectNatNat asBool reflect proof =>
-    reflect.check fail
+  | .reflectNatNat asBool proof =>
+    Reflects.check fail
     let y := .bvar 0; let x := .bvar 1
     -- `toDec` under binders that name its argument types, applied to the three pieces. Written
-    -- this way -- rather than `mkApp3 reflect.toDec …`, which it beta-reduces to -- the one
+    -- this way -- rather than `mkApp3 Reflects.toDec …`, which it beta-reduces to -- the one
     -- `checkType` below does for all three: the arguments are checked against the binders, so
-    -- `prop x y : Prop`, `asBool x y : Bool` and `proof x y : type (prop x y) (asBool x y)`,
+    -- `prop x y : Prop`, `asBool x y : Bool` and `proof x y : type (asBool x y) (prop x y)`,
     -- which is everything a consumer needs and consistent by construction. Nothing else checks
     -- any of the three, and `toDec`'s own type is checked nowhere.
     let e := .lam0 q(Nat) <| .lam0 q(Nat) <| mkApp3
-      (.lam0 q(Prop) <| .lam0 q(Bool) <| .lam0 (mkApp2 reflect.type (.bvar 1) (.bvar 0)) <|
-        mkApp3 reflect.toDec (.bvar 2) (.bvar 1) (.bvar 0))
+      (.lam0 q(Prop) <| .lam0 q(Bool) <| .lam0 (mkApp2 Reflects.type (.bvar 0) (.bvar 1)) <|
+        mkApp3 Reflects.toDec (.bvar 2) (.bvar 1) (.bvar 0))
       (mkApp2 cond.prop x y) (mkApp2 asBool x y) (mkApp2 proof x y)
     _ ← checkType e
     unless ← isDefEq e cond.dec do fail
-    if ite then reflect.checkITE fail
-    if dite then reflect.checkNatDITE fail
+    if ite then Reflects.checkITE fail
+    if dite then Reflects.checkNatDITE fail
   | .bool =>
     unless ← isDefEq (← checkType cond.prop) q(Bool → Prop) do fail
     let b := .bvar 0
@@ -168,7 +157,9 @@ protected def Condition.dite (cond : Condition) (args: Array Expr) (t e : Expr) 
     (.lam0 (mkApp q(Not) (mkAppN cond.prop args)) e)
 
 protected def Condition.decide (cond : Condition) (args : Array Expr) : Expr :=
-  cond.ite q(Bool) args q(true) q(false)
+  match cond.impl with
+  | .reflectNatNat asBool .. => mkAppN asBool args
+  | .bool => cond.ite q(Bool) args q(true) q(false)
 
 def unfoldWellFounded (e : Expr) (fvs : Array Expr) (eq_def : Expr) (fail : ∀ {α}, M α) :
     M Expr := do
@@ -299,6 +290,19 @@ once; the functions are `@[inline]` so that a use still compiles to the applicat
 @[inline] def fail (v : DefinitionVal) {α} : M α :=
   throw <| .other s!"invalid form for primitive def {v.name}"
 
+/-- The type with the head `mdata` of each domain along its forall spine removed, and nothing
+else removed.
+
+The types below are compared syntactically, and `==` on `Expr` ignores binder names but not
+`mdata`. The same declaration therefore compares unequal depending on where it came from: read
+from a live environment, `Nat.add` and most of the others carry the `@&` borrow markers they are
+declared with, while an export carries none, because the exporter drops `mdata` unless asked for
+it. The markers sit on the domains, so removing them there leaves the comparison as strict as it
+was: a stray annotation anywhere else still fails. -/
+def eraseMData : Expr → Expr
+  | .forallE n d b bi => .forallE n d.consumeMData (eraseMData b) bi
+  | e => e
+
 def tru : Expr := q(true)
 def fal : Expr := q(false)
 def zero : Expr := q(Nat.zero)
@@ -315,7 +319,7 @@ def two : Expr := succ one
 @[inline] def checkNatAdd (v : DefinitionVal) : M Unit := do
   unless (← getEnv).contains ``Nat && ok v do fail v
   -- add : Nat → Nat → Nat
-  unless v.type == q(@& Nat → @& Nat → Nat) do fail v
+  unless eraseMData v.type == q(Nat → Nat → Nat) do fail v
   let add := mkApp2 v.value
   withLocalDecl `x .default q(Nat) fun x => do
   -- add x 0 ≡ x
@@ -327,7 +331,7 @@ def two : Expr := succ one
 @[inline] def checkNatPred (v : DefinitionVal) : M Unit := do
   unless (← getEnv).contains ``Nat && ok v do fail v
   -- pred : Nat → Nat
-  unless v.type == q(@& Nat → Nat) do fail v
+  unless eraseMData v.type == q(Nat → Nat) do fail v
   let pred := mkApp v.value
   unless ← isDefEq (pred zero) zero do fail v
   withLocalDecl `x .default q(Nat) fun x => do
@@ -336,7 +340,7 @@ def two : Expr := succ one
 @[inline] def checkNatSub (v : DefinitionVal) : M Unit := do
   unless (← getEnv).contains ``Nat.pred && ok v do fail v
   -- sub : Nat → Nat → Nat
-  unless v.type == q(@& Nat → @& Nat → Nat) do fail v
+  unless eraseMData v.type == q(Nat → Nat → Nat) do fail v
   let sub := mkApp2 v.value
   withLocalDecl `x .default q(Nat) fun x => do
   unless ← isDefEq (sub x zero) x do fail v
@@ -346,7 +350,7 @@ def two : Expr := succ one
 @[inline] def checkNatMul (v : DefinitionVal) : M Unit := do
   unless (← getEnv).contains ``Nat.add && ok v do fail v
   -- mul : Nat → Nat → Nat
-  unless v.type == q(@& Nat → @& Nat → Nat) do fail v
+  unless eraseMData v.type == q(Nat → Nat → Nat) do fail v
   let mul := mkApp2 v.value
   withLocalDecl `x .default q(Nat) fun x => do
   unless ← isDefEq (mul x zero) zero do fail v
@@ -356,7 +360,7 @@ def two : Expr := succ one
 @[inline] def checkNatPow (v : DefinitionVal) : M Unit := do
   unless (← getEnv).contains ``Nat.mul && ok v do fail v
   -- pow : Nat → Nat → Nat
-  unless v.type == q(@& Nat → @& Nat → Nat) do fail v
+  unless eraseMData v.type == q(Nat → Nat → Nat) do fail v
   let pow := mkApp2 v.value
   withLocalDecl `x .default q(Nat) fun x => do
   unless ← isDefEq (pow x zero) one do fail v
@@ -368,7 +372,7 @@ open private Nat.gcd._unary._proof_1 in Nat.gcd._unary in
   let env ← getEnv
   unless env.contains ``Nat.mod && env.contains ``Bool && ok v do fail v
   -- gcd : Nat → Nat → Nat
-  unless v.type == q(@& Nat → @& Nat → Nat) do fail v
+  unless eraseMData v.type == q(Nat → Nat → Nat) do fail v
   Condition.bool.check (fail v) (ite := true)
   let P ← unfoldNatWellFounded v.value q(fun m _n : Nat => m) (fail v)
   -- the base pattern `(0, n)` binds one variable, the step pattern `(m+1, n)` binds two
@@ -387,7 +391,7 @@ which is all that separates `Nat.beq` from `Nat.ble`. -/
   let env ← getEnv
   unless env.contains ``Nat && env.contains ``Bool && ok v do fail v
   -- f : Nat → Nat → Bool
-  unless v.type == q(@& Nat → @& Nat → Bool) do fail v
+  unless eraseMData v.type == q(Nat → Nat → Bool) do fail v
   let f := mkApp2 v.value
   unless ← isDefEq (f zero zero) tru do fail v
   withLocalDecl `x .default q(Nat) fun x => do
@@ -405,7 +409,7 @@ open private Nat.bitwise._unary._proof_1 in Nat.bitwise._unary in
   let env ← getEnv
   unless env.contains ``Nat && env.contains ``Bool && ok v do fail v
   -- bitwise : Nat → Nat → Nat
-  unless v.type == q((Bool → Bool → Bool) → Nat → Nat → Nat) do fail v
+  unless eraseMData v.type == q((Bool → Bool → Bool) → Nat → Nat → Nat) do fail v
   let c := Condition.natEq; c.check (fail v) (ite := true) (dite := true)
   let bc := Condition.bool; bc.check (fail v) (ite := true)
   withLocalDecl `f .default q(Bool → Bool → Bool) fun f => do
@@ -426,7 +430,7 @@ open private Nat.bitwise._unary._proof_1 in Nat.bitwise._unary in
 @[inline] def checkNatLAnd (v : DefinitionVal) : M Unit := do
   unless (← getEnv).contains ``Nat.bitwise && ok v do fail v
   -- land : Nat → Nat → Nat
-  unless v.type == q(@& Nat → @& Nat → Nat) do fail v
+  unless eraseMData v.type == q(Nat → Nat → Nat) do fail v
   let .app (.const ``Nat.bitwise []) and := v.value | fail v
   let and := mkApp2 and
   withLocalDecl `x .default q(Bool) fun x => do
@@ -436,7 +440,7 @@ open private Nat.bitwise._unary._proof_1 in Nat.bitwise._unary in
 @[inline] def checkNatLOr (v : DefinitionVal) : M Unit := do
   unless (← getEnv).contains ``Nat.bitwise && ok v do fail v
   -- lor : Nat → Nat → Nat
-  unless v.type == q(@& Nat → @& Nat → Nat) do fail v
+  unless eraseMData v.type == q(Nat → Nat → Nat) do fail v
   let .app (.const ``Nat.bitwise []) or := v.value | fail v
   let or := mkApp2 or
   withLocalDecl `x .default q(Bool) fun x => do
@@ -446,7 +450,7 @@ open private Nat.bitwise._unary._proof_1 in Nat.bitwise._unary in
 @[inline] def checkNatXor (v : DefinitionVal) : M Unit := do
   unless (← getEnv).contains ``Nat.bitwise && ok v do fail v
   -- xor : Nat → Nat → Nat
-  unless v.type == q(@& Nat → @& Nat → Nat) do fail v
+  unless eraseMData v.type == q(Nat → Nat → Nat) do fail v
   let .app (.const ``Nat.bitwise []) xor := v.value | fail v
   let xor := mkApp2 xor
   unless ← isDefEq (xor fal fal) fal do fail v
@@ -457,7 +461,7 @@ open private Nat.bitwise._unary._proof_1 in Nat.bitwise._unary in
 @[inline] def checkNatShiftLeft (v : DefinitionVal) : M Unit := do
   unless (← getEnv).contains ``Nat.mul && ok v do fail v
   -- shiftLeft : Nat → Nat → Nat
-  unless v.type == q(@& Nat → @& Nat → Nat) do fail v
+  unless eraseMData v.type == q(Nat → Nat → Nat) do fail v
   let shl := mkApp2 v.value
   withLocalDecl `x .default q(Nat) fun x => do
   unless ← isDefEq (shl x zero) x do fail v
@@ -467,7 +471,7 @@ open private Nat.bitwise._unary._proof_1 in Nat.bitwise._unary in
 @[inline] def checkNatShiftRight (v : DefinitionVal) : M Unit := do
   unless (← getEnv).contains ``Nat.div && ok v do fail v
   -- shiftRight : Nat → Nat → Nat
-  unless v.type == q(@& Nat → @& Nat → Nat) do fail v
+  unless eraseMData v.type == q(Nat → Nat → Nat) do fail v
   let shr := mkApp2 v.value
   withLocalDecl `x .default q(Nat) fun x => do
   unless ← isDefEq (shr x zero) x do fail v
@@ -479,7 +483,7 @@ open private Nat.bitwise._unary._proof_1 in Nat.bitwise._unary in
   -- Char : Type
   _ ← ensureType q(Char) (inferOnly := false)
   -- @Char.ofNat : Nat → Char
-  unless v.type == q(Nat → Char) do fail v
+  unless eraseMData v.type == q(Nat → Char) do fail v
 
 @[inline] def checkStringOfList (v : DefinitionVal) : M Unit := do
   unless ok v do fail v
@@ -492,7 +496,7 @@ open private Nat.bitwise._unary._proof_1 in Nat.bitwise._unary in
   -- @List.cons.{0} Char : Char → List Char → List Char
   unless ← isDefEq (← checkType q(List.cons (α := Char))) q(Char → List Char → List Char) do fail v
   -- String.ofList : List Char → String
-  unless v.type == q(List Char → String) do fail v
+  unless eraseMData v.type == q(List Char → String) do fail v
 
 /-- The fuel recursion `Nat.mod` and `Nat.div` share: the `≤` they are stated with, the
 `go` they recurse through, the condition their conditionals test, and then two equations at
@@ -537,7 +541,7 @@ its own; `@[inline]` puts it back where it was for the compiler. -/
   let env ← getEnv
   unless env.contains ``Nat.sub && env.contains ``Bool && ok v do fail v
   -- mod : Nat → Nat → Nat
-  unless v.type == q(@& Nat → @& Nat → Nat) do fail v
+  unless eraseMData v.type == q(Nat → Nat → Nat) do fail v
   withLocalDecl `x .default q(Nat) fun x => do
     unless ← isDefEq (mkApp2 v.value zero x) zero do fail v
   checkNatFuelRec v ``Nat.modCore.go (ite := true) (lhs := succ) (H := id) (els := id) fun go x y =>
@@ -552,7 +556,7 @@ is covered by the top equation `div x y ≡ if 1 ≤ y then go y _ (succ x) x _ 
   let env ← getEnv
   unless env.contains ``Nat.sub && env.contains ``Bool && ok v do fail v
   -- div : Nat → Nat → Nat
-  unless v.type == q(@& Nat → @& Nat → Nat) do fail v
+  unless eraseMData v.type == q(Nat → Nat → Nat) do fail v
   checkNatFuelRec v ``Nat.div.go (lhs := id) (H := succ) (els := fun _ => zero)
     (top := fun go x y =>
       Condition.natLE.dite #[one, y]

@@ -41,12 +41,14 @@ theorem lowerClosedBody {c : VContext} {s : State} {m} [mwf : c.MLCWF m]
 theorem isDefEqLambda.WF {c : VContext} {s : State}
     {m} [mwf : c.MLCWF m]
     {fvs : List Expr} (hsubst : subst.toList.reverse = fvs)
+    (hfvs : ∀ a ∈ fvs, a.looseBVarRange' = 0)
     (he₁ : (c.withMLC m).TrExprS (e₁.instantiateList fvs) ei₁')
     (he₂ : (c.withMLC m).TrExprS (e₂.instantiateList fvs) ei₂') :
     RecM.WF (c.withMLC m) s (isDefEqLambda e₁ e₂ subst) fun b _ =>
       b → (c.withMLC m).IsDefEqU ei₁' ei₂' := by
   unfold isDefEqLambda; let c' := c.withMLC m
-  split <;> [rename_i n₁ d₁ b₁ bi₁ n₂ d₂ b₂ bi₂; (simp [hsubst]; exact isDefEq.WF he₁ he₂)]
+  have hN := Expr.instantiateN_eq_instantiateList hfvs
+  split <;> [rename_i n₁ d₁ b₁ bi₁ n₂ d₂ b₂ bi₂; (simp [hsubst, hN]; exact isDefEq.WF he₁ he₂)]
   extract_lets F di₁ di₂; unfold di₁ di₂
   simp at he₁ he₂
   let .lam (ty' := t₁') (body' := b₁') ⟨_, a1⟩ a2 a3 := he₁
@@ -60,7 +62,7 @@ theorem isDefEqLambda.WF {c : VContext} {s : State}
     split <;> rename_i h
     · refine .pureBind <| this ‹_› ?_
       exact a2.eqv (Expr.instantiateList_eqv h) |>.uniq c'.Ewf (.refl c'.Ewf c'.Δwf) b2
-    simp [hsubst]
+    simp [hsubst, hN]
     refine (isDefEq.WF a2 b2).bind fun b _ _ h1 => ?_
     split <;> [exact .pure nofun; rename_i h]
     simp at h; exact this rfl (h1 h)
@@ -70,13 +72,14 @@ theorem isDefEqLambda.WF {c : VContext} {s : State}
   unfold F
   split <;> rename_i hg
   · extract_lets d₂'
-    have : d₂' = d₂.instantiateList fvs := by split at hx <;> [simp [d₂', hsubst]; exact hx]
+    have : d₂' = d₂.instantiateList fvs := by split at hx <;> [simp [d₂', hsubst, hN]; exact hx]
     clear_value d₂'; subst this
     refine .withLocalDecl b2 b1 .rfl fun v mwf' _ _ _ => ?_
     have b3' := b3.inst_fvar c.Ewf mwf'.1.tr.wf
     have a3'' := a3'.inst_fvar c.Ewf mwf'.1.tr.wf
     rw [Expr.instantiateList_instantiate1_comm (by rfl), ← Expr.instantiateList] at a3'' b3'
-    refine isDefEqLambda.WF (mwf := mwf') (fvs := .fvar v :: fvs) (by simp [hsubst]) a3'' b3'
+    refine isDefEqLambda.WF (mwf := mwf') (fvs := .fvar v :: fvs) (by simp [hsubst])
+      (List.forall_mem_cons.2 ⟨rfl, hfvs⟩) a3'' b3'
       |>.mono fun _ _ _ h hb => ?_
     have ⟨_, bb⟩ := eq.symm.trans c'.Ewf mwf'.1.tr.wf.toCtx (h hb)
     exact ⟨_, .symm <| .lamDF tt'.symm <| bb.symm⟩
@@ -87,7 +90,8 @@ theorem isDefEqLambda.WF {c : VContext} {s : State}
     have hs := c.strengthening
     let ⟨_, a4, a5⟩ := lowerClosedBody wf hs b1 h1 a3'
     let ⟨_, b4, b5⟩ := lowerClosedBody wf hs b1 h2 b3
-    exact isDefEqLambda.WF (fvs := default :: fvs) (by simp [hsubst]) a4 b4
+    exact isDefEqLambda.WF (fvs := default :: fvs) (by simp [hsubst])
+      (List.forall_mem_cons.2 ⟨rfl, hfvs⟩) a4 b4
       |>.mono fun _ _ _ h hb =>
       have hΓ := ⟨c'.Δwf, b1⟩
       have ⟨_, bb⟩ := eq.symm.trans c'.Ewf hΓ a5
@@ -97,12 +101,14 @@ theorem isDefEqLambda.WF {c : VContext} {s : State}
 theorem isDefEqForall.WF {c : VContext} {s : State}
     {m} [mwf : c.MLCWF m]
     {fvs : List Expr} (hsubst : subst.toList.reverse = fvs)
+    (hfvs : ∀ a ∈ fvs, a.looseBVarRange' = 0)
     (he₁ : (c.withMLC m).TrExprS (e₁.instantiateList fvs) ei₁')
     (he₂ : (c.withMLC m).TrExprS (e₂.instantiateList fvs) ei₂') :
     RecM.WF (c.withMLC m) s (isDefEqForall e₁ e₂ subst) fun b _ =>
       b → (c.withMLC m).IsDefEqU ei₁' ei₂' := by
   unfold isDefEqForall; let c' := c.withMLC m
-  split <;> [rename_i n₁ d₁ b₁ bi₁ n₂ d₂ b₂ bi₂; (simp [hsubst]; exact isDefEq.WF he₁ he₂)]
+  have hN := Expr.instantiateN_eq_instantiateList hfvs
+  split <;> [rename_i n₁ d₁ b₁ bi₁ n₂ d₂ b₂ bi₂; (simp [hsubst, hN]; exact isDefEq.WF he₁ he₂)]
   extract_lets F di₁ di₂; unfold di₁ di₂
   simp at he₁ he₂
   let .forallE (ty' := t₁') (body' := b₁') ⟨_, a1⟩ _ a2 a3 := he₁
@@ -116,7 +122,7 @@ theorem isDefEqForall.WF {c : VContext} {s : State}
     split <;> rename_i h
     · refine .pureBind <| this ‹_› ?_
       exact a2.eqv (Expr.instantiateList_eqv h) |>.uniq c'.Ewf (.refl c'.Ewf c'.Δwf) b2
-    simp [hsubst]
+    simp [hsubst, hN]
     refine (isDefEq.WF a2 b2).bind fun b _ _ h1 => ?_
     split <;> [exact .pure nofun; rename_i h]
     simp at h; exact this rfl (h1 h)
@@ -126,13 +132,14 @@ theorem isDefEqForall.WF {c : VContext} {s : State}
   unfold F
   split <;> rename_i hg
   · extract_lets d₂'
-    have : d₂' = d₂.instantiateList fvs := by split at hx <;> [simp [d₂', hsubst]; exact hx]
+    have : d₂' = d₂.instantiateList fvs := by split at hx <;> [simp [d₂', hsubst, hN]; exact hx]
     clear_value d₂'; subst this
     refine .withLocalDecl b2 b1 .rfl fun v mwf' _ _ _ => ?_
     have b3' := b3.inst_fvar c.Ewf mwf'.1.tr.wf
     have a3'' := a3'.inst_fvar c.Ewf mwf'.1.tr.wf
     rw [Expr.instantiateList_instantiate1_comm (by rfl), ← Expr.instantiateList] at a3'' b3'
-    refine isDefEqForall.WF (mwf := mwf') (fvs := .fvar v :: fvs) (by simp [hsubst]) a3'' b3'
+    refine isDefEqForall.WF (mwf := mwf') (fvs := .fvar v :: fvs) (by simp [hsubst])
+      (List.forall_mem_cons.2 ⟨rfl, hfvs⟩) a3'' b3'
       |>.mono fun _ _ _ h hb => ?_
     have bb := eq.symm.trans c'.Ewf mwf'.1.tr.wf.toCtx (h hb) |>.of_r c'.Ewf mwf'.1.tr.wf.toCtx bT
     exact ⟨_, .symm <| .forallEDF tt'.symm <| bb.symm⟩
@@ -143,7 +150,8 @@ theorem isDefEqForall.WF {c : VContext} {s : State}
     have hs := c.strengthening
     let ⟨_, a4, a5⟩ := lowerClosedBody wf hs b1 h1 a3'
     let ⟨_, b4, b5⟩ := lowerClosedBody wf hs b1 h2 b3
-    exact isDefEqForall.WF (fvs := default :: fvs) (by simp [hsubst]) a4 b4
+    exact isDefEqForall.WF (fvs := default :: fvs) (by simp [hsubst])
+      (List.forall_mem_cons.2 ⟨rfl, hfvs⟩) a4 b4
       |>.mono fun _ _ _ h hb =>
       have hΓ := ⟨c'.Δwf, b1⟩
       have bb := eq.symm.trans c'.Ewf hΓ a5 |>.trans c'.Ewf hΓ ((h hb).weak c'.Ewf (B := t₂'))
@@ -166,10 +174,10 @@ theorem quickIsDefEq.WF {c : VContext} {s : State}
     refine let vs' := s'; ⟨vs', rfl, .rfl, { wf with ectx := ⟨Δ', hΔ', ewf⟩ }, ?_⟩
     exact fun h => wf.eqv_uniq hΔ' (h1 h) he₁ he₂
   split <;> [exact .pure fun _ => h ‹_›; split]
-  · exact .toLBoolM <| c.withMLC_self ▸
-      isDefEqLambda.WF (subst := #[]) (fvs := []) rfl (c.withMLC_self ▸ he₁) (c.withMLC_self ▸ he₂)
-  · exact .toLBoolM <| c.withMLC_self ▸
-      isDefEqForall.WF (subst := #[]) (fvs := []) rfl (c.withMLC_self ▸ he₁) (c.withMLC_self ▸ he₂)
+  · exact .toLBoolM <| c.withMLC_self ▸ isDefEqLambda.WF (subst := #[]) (fvs := []) rfl nofun
+      (c.withMLC_self ▸ he₁) (c.withMLC_self ▸ he₂)
+  · exact .toLBoolM <| c.withMLC_self ▸ isDefEqForall.WF (subst := #[]) (fvs := []) rfl nofun
+      (c.withMLC_self ▸ he₁) (c.withMLC_self ▸ he₂)
   · have .sort hu := he₁; have .sort hv := he₂
     refine .pure fun h => ⟨_, .sortDF (.of_ofLevel hu) (.of_ofLevel hv) ?_⟩
     exact Level.isEquiv_wf (toLBool_true.1 h) hu hv
@@ -654,11 +662,7 @@ theorem lazyDeltaReduction.loop.WF {c : VContext} {s : State}
       refine .pure <| .bool (he₁.trExpr c.Ewf c.Δwf) ⟨_, a1, a2⟩ fun hb => ?_
       exact (h hb).trans c.Ewf c.Δwf a2
     exact hF1
-  intro s; unfold F1; refine .getEnv ?_
-  refine (M.WF.liftExcept reduceNative.WF).lift.bind fun _ _ _ h => ?_
-  split <;> [cases h _ rfl; skip]
-  refine (M.WF.liftExcept reduceNative.WF).lift.bind fun _ _ _ h => ?_
-  split <;> [cases h _ rfl; skip]
+  intro s; unfold F1
   refine (lazyDeltaReductionStep.WF he₁ he₂).bind fun r _ _ h => ?_
   cases r with
   | «continue» =>
