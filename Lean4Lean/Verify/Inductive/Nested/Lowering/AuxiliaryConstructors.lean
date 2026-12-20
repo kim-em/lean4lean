@@ -308,7 +308,9 @@ theorem AuxiliaryFamilyContainer.AuxiliaryConstructorTranslation.sourceResidual
       simp [rawArgs, Array.toList_extract, List.extract_eq_take_drop]
     · intro a ha
       refine (HrawClosed a ?_).looseBVarRange_zero
-      simpa [rawArgs, Array.toList_extract, List.extract_eq_take_drop] using ha
+      have ha' := Array.mem_def.1 (by simpa using ha : a ∈ H.args.extract 0 H.nestedNParams)
+      rw [Array.toList_extract, List.extract_eq_take_drop] at ha'
+      simpa [rawArgs] using ha'
   rw [Hrange, ← Hspecialize,
     Expr.abstractList_instantiateForallBody, HtailAbstract]
 /-- The reopened constructor residual has no loose bound variables. -/
@@ -369,7 +371,9 @@ theorem AuxiliaryFamilyContainer.AuxiliaryConstructorTranslation.sourceResidualC
       simp [rawArgs, Array.toList_extract, List.extract_eq_take_drop]
     · intro a ha
       refine (HrawClosed a ?_).looseBVarRange_zero
-      simpa [rawArgs, Array.toList_extract, List.extract_eq_take_drop] using ha
+      have ha' := Array.mem_def.1 (by simpa using ha : a ∈ H.args.extract 0 H.nestedNParams)
+      rw [Array.toList_extract, List.extract_eq_take_drop] at ha'
+      simpa [rawArgs] using ha'
   rw [Hrange]
   apply Closed.instantiateRevList (Nat.le_refl 0) _ HrawClosed
   rw [Nat.zero_add, hrawLength]
@@ -449,7 +453,9 @@ theorem AuxiliaryFamilyContainer.familySourceResidual
       simp [rawArgs, Array.toList_extract, List.extract_eq_take_drop]
     · intro a ha
       refine (HrawClosed a ?_).looseBVarRange_zero
-      simpa [rawArgs, Array.toList_extract, List.extract_eq_take_drop] using ha
+      have ha' := Array.mem_def.1 (by simpa using ha : a ∈ H.args.extract 0 H.nestedNParams)
+      rw [Array.toList_extract, List.extract_eq_take_drop] at ha'
+      simpa [rawArgs] using ha'
   rw [Hrange, ← Hspecialize,
     Expr.abstractList_instantiateForallBody, HtailAbstract]
 /-- The reopened family residual has no loose bound variables. -/
@@ -512,7 +518,9 @@ theorem AuxiliaryFamilyContainer.familySourceResidualClosed
       simp [rawArgs, Array.toList_extract, List.extract_eq_take_drop]
     · intro a ha
       refine (HrawClosed a ?_).looseBVarRange_zero
-      simpa [rawArgs, Array.toList_extract, List.extract_eq_take_drop] using ha
+      have ha' := Array.mem_def.1 (by simpa using ha : a ∈ H.args.extract 0 H.nestedNParams)
+      rw [Array.toList_extract, List.extract_eq_take_drop] at ha'
+      simpa [rawArgs] using ha'
   rw [Hrange]
   apply Closed.instantiateRevList (Nat.le_refl 0) _ HrawClosed
   rw [Nat.zero_add, hrawLength]
@@ -565,7 +573,9 @@ theorem AuxiliaryFamilySpecialization.residualClosed
       simp [rawArgs, Array.toList_extract, List.extract_eq_take_drop]
     · intro a ha
       refine (HrawClosed a ?_).looseBVarRange_zero
-      simpa [rawArgs, Array.toList_extract, List.extract_eq_take_drop] using ha
+      have ha' := Array.mem_def.1 (by simpa using ha : a ∈ H.args.extract 0 H.nestedNParams)
+      rw [Array.toList_extract, List.extract_eq_take_drop] at ha'
+      simpa [rawArgs] using ha'
   rw [Hrange]
   apply Closed.instantiateRevList (Nat.le_refl 0) _ HrawClosed
   rw [Nat.zero_add, hrawLength]

@@ -163,7 +163,8 @@ theorem ElimNestedInductive.run'.preludeEqNoop
           cases hd
           trivial)]
     rw [LocalContext.mkBindingList_eq_fold hfind hnd]
-    simp [LocalContext.mkBindingList1, hid, hid', Expr.abstract1,
+    simp [LocalContext.mkBindingList1, hid, hid', Expr.abstract1, Expr.abstractN_nil,
+      Expr.abstractN, Expr.idxOf?_reverse_eq_lastRevIdx?, Expr.lastRevIdx?,
       preludeEqReflType, Ne.symm hne, hne]
   cases fuel with
   | zero =>
